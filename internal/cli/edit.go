@@ -195,7 +195,7 @@ func (c *CLI) runEdit(cmd *cobra.Command, args []string) error {
 
 	skipPrompt, _ := cmd.Flags().GetBool("yes")
 	if !skipPrompt {
-		ok, err := c.Confirm(cmd.Context(), "Continue? [Y/n] ")
+		ok, err := c.confirmDefault(cmd.Context(), "Continue? [Y/n] ", true)
 		if err != nil {
 			return err
 		}

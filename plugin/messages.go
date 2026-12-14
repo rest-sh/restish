@@ -1,5 +1,7 @@
 package plugin
 
+import "encoding/json"
+
 // Message type constants for the command plugin protocol.
 // Use these instead of bare strings to avoid typos; a mismatched type string
 // causes the host or plugin to silently ignore the message.
@@ -217,6 +219,7 @@ type PromptResponseMsg struct {
 }
 
 // ConfirmMsg asks the host to display a message and read a yes/no answer.
+// Only "y" or "yes" confirms; a bare Enter or EOF answers no.
 type ConfirmMsg struct {
 	Type      string `cbor:"type"`
 	RequestID string `cbor:"request_id,omitempty"`
@@ -246,11 +249,18 @@ type FormatterResponse struct {
 // FormatterRequest is sent to formatter plugins. Type is always "formatter"
 // and Event is one of "start", "item", or "end".
 type FormatterRequest struct {
-	Type     string            `cbor:"type" json:"type"`
-	Format   string            `cbor:"format" json:"format"`
-	Color    bool              `cbor:"color,omitempty" json:"color,omitempty"`
-	Event    string            `cbor:"event" json:"event"`
-	Response FormatterResponse `cbor:"response" json:"response"`
+	Type   string `cbor:"type" json:"type"`
+	Format string `cbor:"format" json:"format"`
+	Color  bool   `cbor:"color,omitempty" json:"color,omitempty"`
+	Event  string `cbor:"event" json:"event"`
+	// PluginConfigJSON holds the UTF-8 JSON bytes from plugins[name] in
+	// restish.json on the "start" event, as a CBOR byte string, so plugin-owned
+	// values such as large integers arrive exactly as written. It is omitted
+	// when no config is stored for the plugin; an explicit JSON null is sent
+	// as the bytes "null". Command plugins get the same entry already parsed,
+	// as plugin_config in ConfigReadResponseMsg.
+	PluginConfigJSON json.RawMessage   `cbor:"plugin_config_json,omitempty" json:"plugin_config_json,omitempty"`
+	Response         FormatterResponse `cbor:"response" json:"response"`
 }
 
 // LoaderRequest is sent to plugins registered for the "loader" hook. Body

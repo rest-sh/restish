@@ -74,6 +74,45 @@ func dynamicCompletionSpec(baseURL string) string {
 }`, baseURL)
 }
 
+func TestDynamicParameterCompletionWithArgumentPositions(t *testing.T) {
+	var requests atomic.Int32
+	mux := http.NewServeMux()
+	mux.HandleFunc("/accounts", func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"items":[{"id":"acct-1","name":"Primary Account"}]}`)
+	})
+	mux.HandleFunc("/accounts/acct-1/projects", func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"items":[{"id":"prod","name":"Production"}]}`)
+	})
+	env := setupEnvWithSpec(t, mux, func(baseURL string) string {
+		return strings.Replace(dynamicCompletionSpec(baseURL), `"operationId": "listServers",
+      "parameters": [`, `"operationId": "listServers",
+      "parameters": [
+        {"name":"scope","in":"query","required":true,"schema":{"type":"string"},"x-cli-position":1},`, 1)
+	})
+	for _, test := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"restish", "__complete", "tapi", "list-servers", "scope-value", "ac"}, "acct-1\tPrimary Account"},
+		{[]string{"restish", "__complete", "tapi", "list-servers", "scope-value", "acct-1", "--project", "pr"}, "prod\tProduction"},
+	} {
+		c, out := env.newCaptureCLI()
+		if err := c.Run(test.args); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out.String(), test.want) {
+			t.Fatalf("completion = %q, want %q", out.String(), test.want)
+		}
+	}
+	if requests.Load() != 2 {
+		t.Fatalf("provider requests = %d, want 2", requests.Load())
+	}
+}
+
 func TestDynamicParameterCompletionAfterAPISync(t *testing.T) {
 	var requests atomic.Int32
 	var failures atomic.Int32

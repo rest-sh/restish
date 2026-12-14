@@ -154,6 +154,57 @@ cached for 30 seconds in the private response-cache directory; authenticated
 sets are not persisted. `--rsh-no-cache` bypasses this cache. Any failure returns
 no candidates. A static `enum` always takes precedence and stays offline.
 
+## Required Argument Positions
+
+Parameter-level `x-cli-position` assigns a one-based position to a required
+argument:
+
+```yaml
+parameters:
+  - name: scope
+    in: query
+    required: true
+    schema:
+      type: string
+    x-cli-position: 1
+  - name: id
+    in: path
+    required: true
+    schema:
+      type: string
+```
+
+This produces `SCOPE ID` while preserving `scope` as a query parameter and `id`
+as a path parameter. Unpositioned required parameters fill the remaining slots
+in the usual path-first, spec order. Optional parameters remain flags.
+
+If an API uses another extension name for the same integer value, configure an
+alias globally or on that API:
+
+```jsonc
+{
+  "openapi_extension_aliases": {
+    "x-cli-position": "x-vendor-position"
+  },
+  "apis": {
+    "myapi": {
+      "base_url": "https://api.example.com",
+      "openapi_extension_aliases": {
+        "x-cli-position": "x-myapi-position"
+      }
+    }
+  }
+}
+```
+
+An API-specific alias overrides the global alias. Alias keys must name a
+recognized Restish extension and values must start with `x-`. Restish currently
+supports aliases for `x-cli-position` only. Map `x-cli-position` to itself on an
+API to use the canonical name instead of an inherited global alias. Duplicate
+positions, non-integer positions, positions outside the required-argument
+range, and positions on optional or authentication-supplied parameters make the
+affected operation unavailable and produce a generation warning.
+
 ## Hide Or Ignore Operations
 
 ```yaml
@@ -171,7 +222,8 @@ excludes an operation from MCP tool exposure.
 
 When `api connect` or `api sync` sees behavior-changing `x-cli-*` extensions,
 Restish prints a compact summary such as renamed operations, aliases,
-hidden/ignored operations, hidden/ignored parameters, and `x-cli-config`.
+hidden/ignored operations, hidden/ignored parameters, positioned parameters,
+and `x-cli-config`.
 This is informational only; Restish does not block connection or prompt for
 extension approval.
 
@@ -273,10 +325,14 @@ Generated commands use the normal Restish body syntax. JSON and `+json` media
 types use shorthand assignments, form bodies use form encoding, multipart
 bodies can include fields, repeated file-array fields, and
 `encoding.contentType` per-part metadata, and opaque body media types such as
-`application/octet-stream`, XML, and NDJSON send raw string or file input:
+`application/octet-stream`, XML, and NDJSON send raw string or file input.
+Generic multipart file references can also set their part type with `;type=<media-type>`
+(for example `file: @photo.jpg;type=image/jpeg`), which overrides
+`encoding.contentType` for that part when both are present:
 
 ```bash
 restish myapi upload-item 'name: alice, file: @photo.jpg'
+restish post -c multipart https://api.example.test/items 'file: @payload.json;type=application/json'
 restish myapi put-blob @payload.bin
 restish myapi webdav-operation @propfind.xml
 restish myapi insert-json-line @events.ndjson
@@ -439,6 +495,7 @@ Document-level `x-cli-config` pre-populates API profiles during `api connect`:
 
 ```yaml
 x-cli-config:
+  command_layout: tags
   profiles:
     default:
       headers:
@@ -459,6 +516,11 @@ x-cli-config:
               value: "{api_key}"
           satisfies: ["items:read"]
 ```
+
+`command_layout` is an API-level default and accepts `flat` or `tags`; any
+other value is ignored with a warning. An
+existing non-empty local value is preserved when reconnecting; use `--replace`
+to reapply the document default.
 
 Supported profile fields are `headers`, `query`, `auth`, `credentials`,
 `security`, `params`, and `prompt`. Credential entries support `auth`,
@@ -492,12 +554,15 @@ or external tools.
 
 ## Command Layout
 
-Flat layout is the default. Restish does not guess an automatic layout from the
-spec. Tag layout can help large APIs when the tags are stable and useful:
+Flat layout is the default. Tag layout can help large APIs when the tags are
+stable and useful. Set it locally:
 
 ```bash
 restish api set myapi 'command_layout: tags'
 ```
+
+API providers can also select the initial layout with
+`x-cli-config.command_layout`.
 
 Keep tags short and user-facing if you expect them to become command groups.
 

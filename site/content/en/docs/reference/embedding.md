@@ -88,6 +88,33 @@ response without pagination, filtering, streaming, or writing output.
 Disable caching with normal Restish config or flags for ad hoc credentialed raw
 requests that do not have a stable profile boundary.
 
+## Programmatic Authentication Policy
+
+Use `FetchResponseWithOptions` when a programmatic request must not open a
+browser automatically:
+
+```go
+response, err := cli.FetchResponseWithOptions(
+    ctx, "GET", "https://api.example.com/items",
+    restish.FetchOptions{
+        ProfileName: "work",
+        Headers:     []string{"X-Request-ID: example"},
+        NoBrowser:   true,
+    },
+)
+```
+
+The private API and profile are placeholders for the embedder's configured
+service. The supplied context controls HTTP work. Interactive authorization-code
+flows use manual entry instead of automatic browser launch, matching
+`--rsh-no-browser`. These options apply only to this request and do not change
+the CLI configuration or token-cache identity.
+
+The existing `FetchResponse` method retains its current behavior. Its profile
+and header arguments correspond to `ProfileName` and `Headers`; `NoBrowser`
+defaults to false. Neither fetch method renders the response or runs CLI
+commands recursively.
+
 ## Custom Content Or Output
 
 Embedder-facing registration methods let custom CLIs add content types,
@@ -189,6 +216,27 @@ cli.SetCommandSurface(restish.CommandSurface{
 Global Restish flags (`--rsh-profile`, `--rsh-output-format`, ...) remain
 available. The promoted API must be configured and its spec loadable when
 generated commands are needed. For a reliable first run, configure `SpecURL`.
+
+### Plugins in promoted CLIs
+
+The `plugin` command is a support command. By default, this command stays at
+the command root. `SupportCommandNamespace` moves this command into the
+specified namespace. `HideSupportCommands` removes this command.
+
+```text
+mycli support plugin install ./restish-example
+```
+
+Restish keeps commands from installed command plugins at the command root.
+Users can run these commands with generated API commands. Generic HTTP commands
+and API-management commands stay hidden.
+
+When a plugin command has the same name as a promoted operation, a support
+command, or the support namespace, the app's own command wins: Restish prints a
+warning and leaves that plugin command out, so an installed plugin cannot stop
+the CLI from starting. Use a
+separate configuration file for a custom CLI. The separate file isolates its
+plugins from the stock `restish` CLI.
 
 ## Related Pages
 
