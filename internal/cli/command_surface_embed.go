@@ -168,9 +168,7 @@ func (c *CLI) applyCommandSurface(root, promotedAPICmd *cobra.Command, scan cliA
 	if err := c.checkPromotedCommandCollisions(promoted, support); err != nil {
 		return err
 	}
-	if err := c.checkCommandPluginCollisions(promoted, commandPlugins, support); err != nil {
-		return err
-	}
+	commandPlugins = c.dropCollidingCommandPlugins(promoted, commandPlugins, support)
 
 	c.addSupportCommandsForSurface(root, support)
 	for _, cmd := range promoted {
@@ -246,28 +244,36 @@ func (c *CLI) checkPromotedCommandCollisions(promoted []*cobra.Command, support 
 	return nil
 }
 
-func (c *CLI) checkCommandPluginCollisions(promoted, plugins []*cobra.Command, support map[string]*cobra.Command) error {
+// dropCollidingCommandPlugins removes plugin commands that would shadow a
+// promoted operation, a support command, or the support namespace, and warns
+// about each one. Plugins are installed by end users at run time, so a
+// collision must not stop the embedded CLI from starting: the app's own
+// commands win and the user is told which plugin command is unavailable.
+func (c *CLI) dropCollidingCommandPlugins(promoted, plugins []*cobra.Command, support map[string]*cobra.Command) []*cobra.Command {
 	promotedNames := map[string]bool{}
 	for _, cmd := range promoted {
 		promotedNames[cmd.Name()] = true
 	}
 	ns := c.commandSurface.SupportCommandNamespace
+	kept := plugins[:0]
 	for _, cmd := range plugins {
 		name := cmd.Name()
-		if name == "" {
+		var conflict string
+		switch {
+		case promotedNames[name]:
+			conflict = fmt.Sprintf("operation %q", name)
+		case ns != "" && name == ns:
+			conflict = fmt.Sprintf("support command namespace %q", ns)
+		case ns == "" && !c.commandSurface.HideSupportCommands && support[name] != nil:
+			conflict = fmt.Sprintf("support command %q", name)
+		}
+		if conflict != "" {
+			c.warnf("command plugin command %q is unavailable: it collides with %s; uninstall or rename the plugin command", name, conflict)
 			continue
 		}
-		if promotedNames[name] {
-			return fmt.Errorf("command surface: command plugin %q collides with promoted operation %q; rename the plugin command or operation", name, name)
-		}
-		if ns != "" && name == ns {
-			return fmt.Errorf("command surface: command plugin %q collides with support command namespace %q; choose another SupportCommandNamespace", name, ns)
-		}
-		if ns == "" && !c.commandSurface.HideSupportCommands && support[name] != nil {
-			return fmt.Errorf("command surface: command plugin %q collides with support command %q; set SupportCommandNamespace or rename the plugin command", name, name)
-		}
+		kept = append(kept, cmd)
 	}
-	return nil
+	return kept
 }
 
 func (c *CLI) addSupportCommandsForSurface(root *cobra.Command, support map[string]*cobra.Command) {

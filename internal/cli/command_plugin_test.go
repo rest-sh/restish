@@ -181,17 +181,24 @@ func TestCommandSurfaceCommandPluginDoesNotRequirePromotedMetadata(t *testing.T)
 	}
 }
 
-func TestCommandSurfaceCommandPluginOperationCollisionErrors(t *testing.T) {
+func TestCommandSurfaceCommandPluginOperationCollisionWarns(t *testing.T) {
 	installCmdPlugin(t)
 
-	c, _, _ := newTestCLI(t)
+	c, out, errOut := newTestCLI(t)
 	c.Hooks().ConfigPath = sharedPluginConfigPath(t)
 	writeCommandSurfaceSpecConfig(t, c, "api", "greet")
 	c.SetCommandSurface(cli.CommandSurface{PromotedAPI: "api"})
 
-	err := c.Run([]string{"example", "--help"})
-	if err == nil || !strings.Contains(err.Error(), "command plugin") {
-		t.Fatalf("collision error = %v, want command plugin collision", err)
+	// An installed plugin must not be able to stop the embedded CLI from
+	// starting: the promoted operation wins and the user is told why.
+	if err := c.Run([]string{"example", "--help"}); err != nil {
+		t.Fatalf("collision should warn, not fail: %v", err)
+	}
+	if got := errOut.String(); !strings.Contains(got, `command plugin command "greet" is unavailable: it collides with operation "greet"`) {
+		t.Fatalf("missing collision warning:\n%s", got)
+	}
+	if got := out.String(); strings.Count(got, "\n  greet ") != 1 {
+		t.Fatalf("help should list the promoted operation once:\n%s", got)
 	}
 }
 

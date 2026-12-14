@@ -231,8 +231,10 @@ Restish keeps commands from installed command plugins at the command root.
 Users can run these commands with generated API commands. Generic HTTP commands
 and API-management commands stay hidden.
 
-Restish reports a configuration error when a plugin command has the same name
-as a promoted operation, a support command, or the support namespace. Use a
+When a plugin command has the same name as a promoted operation, a support
+command, or the support namespace, the app's own command wins: Restish prints a
+warning and leaves that plugin command out, so an installed plugin cannot stop
+the CLI from starting. Use a
 separate configuration file for a custom CLI. The separate file isolates its
 plugins from the stock `restish` CLI.
 

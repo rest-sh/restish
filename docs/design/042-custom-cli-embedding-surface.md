@@ -321,9 +321,13 @@ on demand, refresh-failed with stale fallback, or unavailable.
 Generated operations, app support commands, and the optional support namespace
 must not silently shadow one another.
 
-Command-plugin commands must not collide with promoted operations, app support
-commands, or the support namespace. Such collisions fail startup with an
-actionable configuration error.
+Command-plugin commands must not shadow promoted operations, app support
+commands, or the support namespace. Plugins are installed by end users at run
+time, so these collisions do not fail startup: the app's own command wins, the
+colliding plugin command is left out, and Restish warns with the plugin command
+name and what it collided with. Failing startup here would let one installed
+plugin disable the whole CLI, including the `plugin uninstall` needed to
+recover.
 
 If a promoted operation collides with a root support command such as `auth`,
 `cache`, or `doctor`, startup should fail with an actionable error that suggests
