@@ -587,7 +587,7 @@ func (c *CLI) configureAllowedOperationOrigins(cmd *cobra.Command, apiName strin
 		return nil
 	}
 	label := fmt.Sprintf("Allow generated operations to call %s? This writes allowed_operation_origins: %s [Y/n] ", strings.Join(origins, ", "), strings.Join(suggestions, ", "))
-	ok, err := c.Confirm(requestContext(cmd), label)
+	ok, err := c.confirmDefault(requestContext(cmd), label, true)
 	if err != nil {
 		return err
 	}
