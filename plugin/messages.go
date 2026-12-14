@@ -253,11 +253,14 @@ type FormatterRequest struct {
 	Format string `cbor:"format" json:"format"`
 	Color  bool   `cbor:"color,omitempty" json:"color,omitempty"`
 	Event  string `cbor:"event" json:"event"`
-	// PluginConfig holds the UTF-8 JSON bytes from plugins[name] in restish.json
-	// on the "start" event. It is a CBOR byte string, or omitted when no config
-	// is stored for the plugin. An explicit JSON null is sent as the bytes "null".
-	PluginConfig json.RawMessage   `cbor:"plugin_config,omitempty" json:"plugin_config,omitempty"`
-	Response     FormatterResponse `cbor:"response" json:"response"`
+	// PluginConfigJSON holds the UTF-8 JSON bytes from plugins[name] in
+	// restish.json on the "start" event, as a CBOR byte string, so plugin-owned
+	// values such as large integers arrive exactly as written. It is omitted
+	// when no config is stored for the plugin; an explicit JSON null is sent
+	// as the bytes "null". Command plugins get the same entry already parsed,
+	// as plugin_config in ConfigReadResponseMsg.
+	PluginConfigJSON json.RawMessage   `cbor:"plugin_config_json,omitempty" json:"plugin_config_json,omitempty"`
+	Response         FormatterResponse `cbor:"response" json:"response"`
 }
 
 // LoaderRequest is sent to plugins registered for the "loader" hook. Body

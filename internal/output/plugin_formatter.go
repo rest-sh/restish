@@ -29,11 +29,11 @@ var startPluginFormatterStream = func(ctx context.Context, path string, w io.Wri
 // and copies the plugin's raw output to w.
 func (f *PluginFormatter) Format(w io.Writer, resp *Response, color bool) error {
 	stream, err := startPluginFormatterStream(f.context(), f.PluginPath, w, pluginwire.FormatterRequest{
-		Type:         "formatter",
-		Format:       f.FormatName,
-		Color:        color,
-		Event:        "start",
-		PluginConfig: f.PluginConfig,
+		Type:             "formatter",
+		Format:           f.FormatName,
+		Color:            color,
+		Event:            "start",
+		PluginConfigJSON: f.PluginConfig,
 		Response: pluginwire.FormatterResponse{
 			Proto:   resp.Proto,
 			Status:  resp.Status,
@@ -59,12 +59,12 @@ func (f *PluginFormatter) Format(w io.Writer, resp *Response, color bool) error 
 // without implying that the value is a full HTTP response.
 func (f *PluginFormatter) FormatValue(w io.Writer, value any, color bool) error {
 	stream, err := startPluginFormatterStream(f.context(), f.PluginPath, w, pluginwire.FormatterRequest{
-		Type:         "formatter",
-		Format:       f.FormatName,
-		Color:        color,
-		Event:        "start",
-		PluginConfig: f.PluginConfig,
-		Response:     pluginwire.FormatterResponse{},
+		Type:             "formatter",
+		Format:           f.FormatName,
+		Color:            color,
+		Event:            "start",
+		PluginConfigJSON: f.PluginConfig,
+		Response:         pluginwire.FormatterResponse{},
 	})
 	if err != nil {
 		return fmt.Errorf("formatter plugin %s: %w", f.FormatName, err)
@@ -92,11 +92,11 @@ func (f *PluginFormatter) FormatValue(w io.Writer, value any, color bool) error 
 // StartValueStream starts a long-lived formatter plugin session.
 func (f *PluginFormatter) StartValueStream(w io.Writer, base *Response, color bool) (ValueStream, error) {
 	stream, err := startPluginFormatterStream(f.context(), f.PluginPath, w, pluginwire.FormatterRequest{
-		Type:         "formatter",
-		Format:       f.FormatName,
-		Color:        color,
-		Event:        "start",
-		PluginConfig: f.PluginConfig,
+		Type:             "formatter",
+		Format:           f.FormatName,
+		Color:            color,
+		Event:            "start",
+		PluginConfigJSON: f.PluginConfig,
 		Response: pluginwire.FormatterResponse{
 			Proto:   base.Proto,
 			Status:  base.Status,
