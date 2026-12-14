@@ -217,6 +217,7 @@ type PromptResponseMsg struct {
 }
 
 // ConfirmMsg asks the host to display a message and read a yes/no answer.
+// Only "y" or "yes" confirms; a bare Enter or EOF answers no.
 type ConfirmMsg struct {
 	Type      string `cbor:"type"`
 	RequestID string `cbor:"request_id,omitempty"`

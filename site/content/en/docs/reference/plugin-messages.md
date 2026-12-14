@@ -519,7 +519,7 @@ CBOR: `error`; type: `string`; required: no
 
 ### `ConfirmMsg`
 
-ConfirmMsg asks the host to display a message and read a yes/no answer.
+ConfirmMsg asks the host to display a message and read a yes/no answer. Only "y" or "yes" confirms; a bare Enter or EOF answers no.
 
 **`Type`**
 

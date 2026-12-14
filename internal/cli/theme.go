@@ -155,7 +155,7 @@ func (c *CLI) runThemeSet(cmd *cobra.Command, args []string) error {
 
 	yes, _ := cmd.Flags().GetBool("yes")
 	if c.themeSourceNeedsConfirmation(source) && !yes {
-		ok, err := c.Confirm(requestContext(cmd), "Install theme from this source? [Y/n] ")
+		ok, err := c.confirmDefault(requestContext(cmd), "Install theme from this source? [Y/n] ", true)
 		if err != nil {
 			return err
 		}
