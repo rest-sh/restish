@@ -1223,11 +1223,9 @@ func TestMultipartBodyInlinePartContentType(t *testing.T) {
 		partTypes[part.FormName()] = part.Header.Get("Content-Type")
 	}
 
-	if parts["name"] != "daniel" {
-		t.Fatalf("name part: got %q", parts["name"])
-	}
-	if partTypes["name"] != "text/foo" {
-		t.Fatalf("name Content-Type: got %q, want text/foo", partTypes["name"])
+	// The suffix applies to file references only; text fields stay as written.
+	if parts["name"] != "daniel;type=text/foo" || partTypes["name"] != "" {
+		t.Fatalf("name part: got %q with Content-Type %q", parts["name"], partTypes["name"])
 	}
 	if parts["file"] != "hello from upload\n" {
 		t.Fatalf("file part: got %q", parts["file"])

@@ -646,8 +646,9 @@ func TestMultipartEncodingInlinePartContentType(t *testing.T) {
 	}
 
 	data, contentType, err := reg.EncodeWithType("multipart/form-data", map[string]any{
-		"name": "daniel;type=text/foo",
-		"file": "@" + path + ";type=application/json",
+		"name":    "daniel;type=text/foo",
+		"literal": "@@handle;type=text/foo",
+		"file":    "@" + path + ";type=application/json",
 	})
 	if err != nil {
 		t.Fatalf("encode with type: %v", err)
@@ -679,11 +680,12 @@ func TestMultipartEncodingInlinePartContentType(t *testing.T) {
 		filenames[name] = part.FileName()
 	}
 
-	if parts["name"] != "daniel" {
-		t.Fatalf("name part: got %q", parts["name"])
+	// Only file references take the suffix: text fields are sent as written.
+	if parts["name"] != "daniel;type=text/foo" || partTypes["name"] != "" {
+		t.Fatalf("name part: got %q with Content-Type %q", parts["name"], partTypes["name"])
 	}
-	if partTypes["name"] != "text/foo" {
-		t.Fatalf("name Content-Type: got %q", partTypes["name"])
+	if parts["literal"] != "@handle;type=text/foo" || partTypes["literal"] != "" {
+		t.Fatalf("literal part: got %q with Content-Type %q", parts["literal"], partTypes["literal"])
 	}
 	if parts["file"] != `{"hello":"there"}` {
 		t.Fatalf("file part: got %q", parts["file"])
@@ -693,6 +695,21 @@ func TestMultipartEncodingInlinePartContentType(t *testing.T) {
 	}
 	if filenames["file"] != "payload.json" {
 		t.Fatalf("file name: got %q", filenames["file"])
+	}
+}
+
+func TestMultipartEncodingRejectsInvalidInlinePartContentType(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "payload.json")
+	if err := os.WriteFile(path, []byte(`{}`), 0o644); err != nil {
+		t.Fatalf("write payload: %v", err)
+	}
+	// A suffix that is not a media type is not stripped, so the whole value is
+	// read as a file path and fails locally instead of reaching a part header.
+	for _, suffix := range []string{";type=text/plain\r\nX-Injected: 1", ";type=notamediatype", ";type="} {
+		_, _, err := reg.EncodeWithType("multipart/form-data", map[string]any{"file": "@" + path + suffix})
+		if err == nil || !strings.Contains(err.Error(), "unable to read multipart file") {
+			t.Errorf("suffix %q: got err %v, want a file reference error", suffix, err)
+		}
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"mime"
 	"mime/multipart"
 	"net/textproto"
 	"net/url"
@@ -24,9 +25,9 @@ import (
 
 // MultipartBody carries a structured multipart/form-data body plus optional
 // per-field Content-Type metadata (OpenAPI encoding.contentType or equivalent).
-// Scalar values may also set a part Content-Type with a curl-style
-// ";type=<media-type>" suffix; an inline type overrides ContentTypes for that
-// field.
+// File references may also set their part Content-Type with a curl-style
+// ";type=<media-type>" suffix ("@path;type=..."); an inline type overrides
+// ContentTypes for that field.
 type MultipartBody struct {
 	Value        any
 	ContentTypes map[string]string
@@ -524,11 +525,18 @@ func addMultipartParts(writer *multipart.Writer, prefix string, v any, opts mult
 }
 
 // splitMultipartPartValue strips an optional curl-style ";type=<media-type>"
-// suffix from multipart scalar values so callers can set per-part Content-Type
-// without OpenAPI encoding metadata.
+// suffix from a multipart file reference ("@path;type=application/json") so
+// callers can set a file part's Content-Type without OpenAPI encoding
+// metadata. Only unescaped "@" file references take a suffix: text fields are
+// sent exactly as written, so a value that happens to contain ";type=" is
+// never rewritten. A suffix that is not a valid media type, or a reference
+// that already names an existing file, is left alone.
 func splitMultipartPartValue(v any) (any, string) {
 	s, ok := v.(string)
-	if !ok {
+	if !ok || !strings.HasPrefix(s, "@") || strings.HasPrefix(s, "@@") {
+		return v, ""
+	}
+	if _, isFile := multipartFilePath(s); isFile {
 		return v, ""
 	}
 	value, contentType := splitMultipartContentType(s)
@@ -540,13 +548,12 @@ func splitMultipartPartValue(v any) (any, string) {
 
 func splitMultipartContentType(s string) (value, contentType string) {
 	const marker = ";type="
-	lower := strings.ToLower(s)
-	idx := strings.LastIndex(lower, marker)
+	idx := strings.LastIndex(strings.ToLower(s), marker)
 	if idx < 0 {
 		return s, ""
 	}
 	contentType = strings.TrimSpace(s[idx+len(marker):])
-	if contentType == "" {
+	if mediaType, _, err := mime.ParseMediaType(contentType); err != nil || !strings.Contains(mediaType, "/") {
 		return s, ""
 	}
 	return s[:idx], contentType

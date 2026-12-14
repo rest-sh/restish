@@ -211,7 +211,7 @@ types use shorthand assignments, form bodies use form encoding, multipart
 bodies can include fields, repeated file-array fields, and
 `encoding.contentType` per-part metadata, and opaque body media types such as
 `application/octet-stream`, XML, and NDJSON send raw string or file input.
-Generic multipart values can also set per-part types with `;type=<media-type>`
+Generic multipart file references can also set their part type with `;type=<media-type>`
 (for example `file: @photo.jpg;type=image/jpeg`), which overrides
 `encoding.contentType` for that part when both are present:
 

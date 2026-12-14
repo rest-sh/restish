@@ -17,7 +17,8 @@ restish post -c multipart api.rest.sh/uploads 'description: docs, file: @upload.
 The response echoes multipart fields. If a client sends real file parts,
 `/uploads` also reports file metadata. Missing file paths fail before the
 request is sent. Use `@@value` when a text field should start with a literal
-`@`. To set a part's `Content-Type`, append `;type=<media-type>`:
+`@`. To set a file part's `Content-Type`, append `;type=<media-type>` to the
+file reference:
 
 ```bash
 restish post -c multipart api.rest.sh/uploads \

@@ -78,12 +78,12 @@ per line.
 
 For multipart bodies, `@path` creates a file part and fails locally if the file
 cannot be read. Use `@@value` when a text field should start with a literal
-`@`. Append `;type=<media-type>` to set that part's `Content-Type` (curl-style),
-for file or text parts:
+`@`. Append `;type=<media-type>` to a file reference to set that part's
+`Content-Type` (curl-style). Text fields are sent exactly as written:
 
 ```bash
 restish post -c multipart api.rest.sh/uploads \
-  'description: docs;type=text/plain, file: @upload.txt;type=text/plain'
+  'description: docs, file: @upload.txt;type=text/plain'
 restish post -c multipart api.example.test/items \
   'file: @payload.json;type=application/json'
 ```
