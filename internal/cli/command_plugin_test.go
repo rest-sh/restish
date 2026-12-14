@@ -13,6 +13,9 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/rest-sh/restish/v2/config"
+	"github.com/rest-sh/restish/v2/internal/cli"
 )
 
 type captureWriter struct {
@@ -48,6 +51,38 @@ func installCmdPlugin(t *testing.T) {
 	}
 	t.Setenv("RSH_CONFIG_DIR", pluginsParent)
 	t.Setenv("PATH", "")
+}
+
+// TestCommandPluginManifestCommandsSkipDiscovery checks that commands declared
+// in the manifest are used without running --rsh-plugin-commands: the test
+// plugin exits with an error if it is asked for them.
+func TestCommandPluginManifestCommandsSkipDiscovery(t *testing.T) {
+	skipNoCmdPlugin(t)
+	pluginsParent, _ := installSharedPlugin(t, "staticcmd", testCmdPluginBin, "restish-staticcmdplugin")
+	if err := os.WriteFile(filepath.Join(pluginsParent, "restish.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatalf("write plugin test config: %v", err)
+	}
+	t.Setenv("RSH_CONFIG_DIR", pluginsParent)
+	t.Setenv("PATH", "")
+
+	c, out, errOut := newTestCLI(t)
+	c.Hooks().ConfigPath = filepath.Join(pluginsParent, "restish.json")
+	_ = c.Run([]string{"restish", "--help"})
+	if !strings.Contains(out.String(), "greet") {
+		t.Errorf("expected 'greet' in help output, got:\n%s", out.String())
+	}
+	if strings.Contains(errOut.String(), "discovery") {
+		t.Errorf("command discovery ran although the manifest declares the commands:\n%s", errOut.String())
+	}
+
+	c, out, errOut = newTestCLI(t)
+	c.Hooks().ConfigPath = filepath.Join(pluginsParent, "restish.json")
+	if err := c.Run([]string{"restish", "greet"}); err != nil {
+		t.Fatalf("greet: %v\nstderr: %s", err, errOut.String())
+	}
+	if !strings.Contains(out.String(), "Hello from plugin!") {
+		t.Errorf("expected greeting, got:\n%s", out.String())
+	}
 }
 
 func TestCommandPluginHelp(t *testing.T) {
@@ -122,6 +157,90 @@ func TestCommandPluginAbandonedSelectDoesNotBlock(t *testing.T) {
 	}
 	if elapsed := time.Since(start); elapsed > time.Second {
 		t.Fatalf("abandoned selector blocked for %v", elapsed)
+	}
+}
+
+func TestCommandSurfacePreservesCommandPlugins(t *testing.T) {
+	installCmdPlugin(t)
+
+	c, out, _ := newTestCLI(t)
+	var errOut captureWriter
+	c.Stderr = &errOut
+	c.Hooks().ConfigPath = sharedPluginConfigPath(t)
+	writeCommandSurfaceSpecConfig(t, c, "api", "getPing")
+	c.SetCommandSurface(cli.CommandSurface{
+		PromotedAPI: "api",
+	})
+
+	if err := c.Run([]string{"example", "greet"}); err != nil {
+		t.Fatalf("promoted command plugin: %v", err)
+	}
+	if !strings.Contains(errOut.String(), "Greeting in progress") {
+		t.Errorf("expected progress on stderr, got:\n%s", errOut.String())
+	}
+	if !strings.Contains(out.String(), "Hello from plugin") {
+		t.Errorf("expected greeting in stdout, got:\n%s", out.String())
+	}
+}
+
+func TestCommandSurfaceListsAllCommandPlugins(t *testing.T) {
+	installCmdPlugin(t)
+
+	c, out, _ := newTestCLI(t)
+	c.Hooks().ConfigPath = sharedPluginConfigPath(t)
+	writeCommandSurfaceSpecConfig(t, c, "api", "getPing")
+	c.SetCommandSurface(cli.CommandSurface{
+		PromotedAPI: "api",
+	})
+
+	if err := c.Run([]string{"example", "--help"}); err != nil {
+		t.Fatalf("promoted help: %v", err)
+	}
+	got := out.String()
+	if !strings.Contains(got, "greet") {
+		t.Fatalf("selected command plugin missing from help:\n%s", got)
+	}
+	if !strings.Contains(got, "pipe") {
+		t.Fatalf("command plugin missing from help:\n%s", got)
+	}
+}
+
+func TestCommandSurfaceCommandPluginDoesNotRequirePromotedMetadata(t *testing.T) {
+	installCmdPlugin(t)
+
+	c, out, _ := newTestCLI(t)
+	c.Hooks().ConfigPath = sharedPluginConfigPath(t)
+	c.SetDefaultConfig(&config.Config{APIs: map[string]*config.APIConfig{
+		"api": {BaseURL: "http://127.0.0.1:1"},
+	}})
+	c.SetCommandSurface(cli.CommandSurface{PromotedAPI: "api"})
+
+	if err := c.Run([]string{"example", "greet", "--help"}); err != nil {
+		t.Fatalf("command plugin help without promoted metadata: %v", err)
+	}
+	if got := out.String(); !strings.Contains(got, "greet") {
+		t.Fatalf("command plugin help missing command:\n%s", got)
+	}
+}
+
+func TestCommandSurfaceCommandPluginOperationCollisionWarns(t *testing.T) {
+	installCmdPlugin(t)
+
+	c, out, errOut := newTestCLI(t)
+	c.Hooks().ConfigPath = sharedPluginConfigPath(t)
+	writeCommandSurfaceSpecConfig(t, c, "api", "greet")
+	c.SetCommandSurface(cli.CommandSurface{PromotedAPI: "api"})
+
+	// An installed plugin must not be able to stop the embedded CLI from
+	// starting: the promoted operation wins and the user is told why.
+	if err := c.Run([]string{"example", "--help"}); err != nil {
+		t.Fatalf("collision should warn, not fail: %v", err)
+	}
+	if got := errOut.String(); !strings.Contains(got, `command plugin command "greet" is unavailable: it collides with operation "greet"`) {
+		t.Fatalf("missing collision warning:\n%s", got)
+	}
+	if got := out.String(); strings.Count(got, "\n  greet ") != 1 {
+		t.Fatalf("help should list the promoted operation once:\n%s", got)
 	}
 }
 

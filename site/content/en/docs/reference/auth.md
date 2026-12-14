@@ -17,9 +17,9 @@ need different security schemes or alternatives.
 | `http-basic` | `username` | `password` | Sets HTTP Basic auth. If `password` is omitted and prompting is available, Restish prompts. |
 | `api-key` | `in`, `name`, `value` | | Sends an API key in a `header`, `query`, or `cookie`. |
 | `oauth-client-credentials` | `client_id`, `client_secret`, plus `token_url` or `issuer_url` | `auth_method`, `scopes`, provider-specific token params such as `audience` | Fetches and caches a bearer token with the OAuth client credentials flow. |
-| `oauth-authorization-code` | `client_id`, plus `authorize_url` and `token_url`, or `issuer_url` | `client_secret`, `auth_method`, `scopes`, `redirect_scheme`, `redirect_port`, `redirect_path`, `redirect_cert`, `redirect_key`, `callback_success_html`, `callback_error_html`, provider-specific token params | Runs an OAuth authorization-code flow with PKCE and caches the token. |
+| `oauth-authorization-code` | `client_id`, plus `authorize_url` and `token_url`, or `issuer_url` | `client_secret`, `auth_method`, `scopes`, `redirect_url`, `redirect_scheme`, `redirect_port`, `redirect_path`, `redirect_cert`, `redirect_key`, `callback_success_html`, `callback_error_html`, provider-specific token params | Runs an OAuth authorization-code flow with PKCE and caches the token. |
 | `oauth-device-code` | `client_id`, plus `device_authorization_url` and `token_url`, or `issuer_url` | `client_secret`, `auth_method`, `scopes`, provider-specific token params | Runs the OAuth device-code flow and caches the token. |
-| `external-tool` | `commandline` | `omitbody`, `output` | Runs a local helper that can mutate request headers or URI. |
+| `external-tool` | `commandline` | `omitbody`, `output`, `cachettl` | Runs a local helper that can mutate request headers or URI. |
 
 OAuth `auth_method` accepts `client_secret_post` by default or
 `client_secret_basic`. OAuth endpoints must use HTTPS except for localhost or
@@ -45,15 +45,20 @@ to copy the authorization URL and pasted code manually.
 For `oauth-authorization-code`, the default browser callback URL to allow in
 the OAuth app is `http://localhost:8484/`. `redirect_port` changes `8484`, and
 `redirect_path` changes `/`, for example `http://localhost:8484/callback`.
-Some providers distinguish `localhost` from `127.0.0.1` or require loopback IP
-redirects. Restish currently sends `localhost` in the authorization request, so
-providers that perform exact redirect URI matching must allow the `localhost`
-callback URL.
+Without `redirect_url`, Restish sends `localhost` in the authorization request.
+
+Set `redirect_url` when the provider requires an exact local callback URI such
+as `http://app.localhost:3000/callback`. It overrides `redirect_scheme`,
+`redirect_port`, and `redirect_path`, and Restish sends the configured value
+unchanged in both the authorization request and token exchange. Its host must
+be `localhost`, a `.localhost` name, a loopback IP address, or another hostname
+that resolves only to loopback addresses.
 
 Set `redirect_scheme` to `https` when the OAuth app requires an HTTPS localhost
 callback. HTTPS callbacks require `redirect_cert` and `redirect_key`, both PEM
 paths used by the local callback server. Restish does not generate certificates
-or install browser trust roots.
+or install browser trust roots. The certificate must cover the hostname in
+`redirect_url` when one is configured.
 
 The browser callback page uses the active Restish theme by default.
 `callback_success_html` and `callback_error_html` replace the full success or
@@ -201,10 +206,38 @@ Set `output` to `bearer-token` when stdout is a plain bearer token instead of
 the JSON response shape. Restish records approved command hashes so a changed
 external tool must be approved again.
 
+Set `cachettl` (a duration such as `10m`) when the helper's answer depends only
+on the host, not on the request: a credential helper that adds the same
+`Authorization` header to every request, for instance. Restish then runs the
+helper once, keeps the headers it added in the token cache (keyed by API
+profile, command line and host, with the token cache's file permissions), and
+reuses them until the duration expires. Each restish run would otherwise start
+the helper again, which dominates the cost of short commands and scripts that
+call an API many times. A helper that rewrites the URI is never cached. When
+the API answers `401 Unauthorized`, Restish drops the cached headers, runs the
+helper again and retries the request once. `restish api auth logout <api>`
+removes the cached headers for that profile.
+
+Do not set `cachettl` for helpers that sign each request or return single-use
+values: Restish would replay the first signature on every later request to
+that host until the duration expires.
+
+```jsonc
+{
+  "auth": {
+    "type": "external-tool",
+    "params": {
+      "commandline": "corp-credentials",
+      "cachettl": "10m"
+    }
+  }
+}
+```
+
 ## OAuth 401 Recovery
 
-For token-bearing OAuth handlers, Restish may retry once after the target API
-returns `401 Unauthorized`. The retry forces fresh auth state, then sends the
+For token-bearing OAuth handlers, and for `external-tool` auth with `cachettl`,
+Restish may retry once after the target API returns `401 Unauthorized`. The retry forces fresh auth state, then sends the
 same request one more time. This recovers from cached access tokens that appear
 unexpired locally but were revoked or rejected by the API. Restish does not
 loop beyond the single auth recovery attempt; persistent failures should be

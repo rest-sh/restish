@@ -63,11 +63,7 @@ func (c *CLI) ensurePromotedAPICommandMetadata(ctx context.Context, scan cliArgS
 }
 
 func (c *CLI) ensurePromotedAPIMetadata(ctx context.Context, apiName, profileName string, apiCfg *config.APIConfig) error {
-	opts := spec.OperationOptions{
-		BaseURL:         effectiveProfileBaseURL(apiCfg, profileName),
-		OperationBase:   effectiveOperationBase(apiCfg, profileName),
-		ServerVariables: effectiveServerVariables(apiCfg, profileName),
-	}
+	opts := c.openAPIOperationOptions(apiCfg, profileName)
 	stateName := c.apiStateName(apiName)
 	if _, status, ok := spec.LoadOperationSetFromCacheStatus(c.specCacheDir(), stateName, Version, apiCfg.SpecFiles, opts, false); ok && !status.Stale {
 		return nil
@@ -101,12 +97,20 @@ func (c *CLI) promotedAPICommandMetadataNeeded(scan cliArgScan) bool {
 		return true
 	}
 	if scan.FirstCommand == "help" {
-		return scan.SecondCommand == "" || !c.isSupportCommandToken(scan.SecondCommand)
+		return scan.SecondCommand == "" || !c.isSurfaceCommandToken(scan.SecondCommand)
 	}
 	if scan.FirstCommand == "__complete" || scan.FirstCommand == "__completeNoDesc" {
-		return true
+		return scan.SecondCommand == "" || !c.isCommandPluginToken(scan.SecondCommand)
 	}
-	return !c.isSupportCommandToken(scan.FirstCommand)
+	return !c.isSurfaceCommandToken(scan.FirstCommand)
+}
+
+func (c *CLI) isSurfaceCommandToken(token string) bool {
+	return c.isSupportCommandToken(token) || c.isCommandPluginToken(token)
+}
+
+func (c *CLI) isCommandPluginToken(token string) bool {
+	return token != "" && c.pluginCommandNames[token] != ""
 }
 
 func (c *CLI) isSupportCommandToken(token string) bool {
@@ -126,6 +130,7 @@ func promotedSupportCommandNames() map[string]bool {
 		"completion": true,
 		"config":     true,
 		"doctor":     true,
+		"plugin":     true,
 		"version":    true,
 	}
 }
@@ -140,6 +145,7 @@ func (c *CLI) applyCommandSurface(root, promotedAPICmd *cobra.Command, scan cliA
 	}
 
 	support := c.promotedSupportCommands(root, apiName)
+	commandPlugins := c.promotedCommandPluginCommands(root)
 	for _, cmd := range root.Commands() {
 		root.RemoveCommand(cmd)
 	}
@@ -158,13 +164,27 @@ func (c *CLI) applyCommandSurface(root, promotedAPICmd *cobra.Command, scan cliA
 	if err := c.checkPromotedCommandCollisions(promoted, support); err != nil {
 		return err
 	}
+	commandPlugins = c.dropCollidingCommandPlugins(promoted, commandPlugins, support)
 
 	c.addSupportCommandsForSurface(root, support)
 	for _, cmd := range promoted {
 		root.AddCommand(cmd)
 	}
+	for _, cmd := range commandPlugins {
+		root.AddCommand(cmd)
+	}
 	c.installPromotedRootFallback(root, cfg, originalArgs)
 	return nil
+}
+
+func (c *CLI) promotedCommandPluginCommands(root *cobra.Command) []*cobra.Command {
+	var commands []*cobra.Command
+	for _, cmd := range root.Commands() {
+		if c.isCommandPluginToken(cmd.Name()) {
+			commands = append(commands, cmd)
+		}
+	}
+	return commands
 }
 
 func (c *CLI) promotedSupportCommands(root *cobra.Command, apiName string) map[string]*cobra.Command {
@@ -194,6 +214,10 @@ func (c *CLI) brandPromotedSupportCommands(support map[string]*cobra.Command) {
 	if cmd := support["doctor"]; cmd != nil {
 		cmd.Short = fmt.Sprintf("Diagnose %s configuration and runtime paths", name)
 	}
+	if cmd := support["plugin"]; cmd != nil {
+		cmd.Short = fmt.Sprintf("Manage %s plugins", name)
+		cmd.Long = strings.Replace(cmd.Long, "Manage Restish plugins.", fmt.Sprintf("Manage %s plugins.", name), 1)
+	}
 	if cmd := support["version"]; cmd != nil {
 		cmd.Short = fmt.Sprintf("Print the %s version", name)
 	}
@@ -214,6 +238,38 @@ func (c *CLI) checkPromotedCommandCollisions(promoted []*cobra.Command, support 
 		}
 	}
 	return nil
+}
+
+// dropCollidingCommandPlugins removes plugin commands that would shadow a
+// promoted operation, a support command, or the support namespace, and warns
+// about each one. Plugins are installed by end users at run time, so a
+// collision must not stop the embedded CLI from starting: the app's own
+// commands win and the user is told which plugin command is unavailable.
+func (c *CLI) dropCollidingCommandPlugins(promoted, plugins []*cobra.Command, support map[string]*cobra.Command) []*cobra.Command {
+	promotedNames := map[string]bool{}
+	for _, cmd := range promoted {
+		promotedNames[cmd.Name()] = true
+	}
+	ns := c.commandSurface.SupportCommandNamespace
+	kept := plugins[:0]
+	for _, cmd := range plugins {
+		name := cmd.Name()
+		var conflict string
+		switch {
+		case promotedNames[name]:
+			conflict = fmt.Sprintf("operation %q", name)
+		case ns != "" && name == ns:
+			conflict = fmt.Sprintf("support command namespace %q", ns)
+		case ns == "" && !c.commandSurface.HideSupportCommands && support[name] != nil:
+			conflict = fmt.Sprintf("support command %q", name)
+		}
+		if conflict != "" {
+			c.warnf("command plugin command %q is unavailable: it collides with %s; uninstall or rename the plugin command", name, conflict)
+			continue
+		}
+		kept = append(kept, cmd)
+	}
+	return kept
 }
 
 func (c *CLI) addSupportCommandsForSurface(root *cobra.Command, support map[string]*cobra.Command) {
