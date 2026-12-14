@@ -305,6 +305,9 @@ func runFormatter(dec *plugin.Decoder, raw []byte) {
 	for {
 		if req.Event == "start" {
 			fmt.Fprint(os.Stdout, "HOOK FORMATTED\n")
+			if req.PluginConfigJSON != nil {
+				fmt.Fprintf(os.Stdout, "PLUGIN CONFIG %s\n", req.PluginConfigJSON)
+			}
 		}
 		if req.Event == "end" {
 			break

@@ -734,6 +734,12 @@ CBOR: `color`; JSON: `color`; type: `bool`; required: no
 
 CBOR: `event`; JSON: `event`; type: `string`; required: yes
 
+**`PluginConfigJSON`**
+
+CBOR: `plugin_config_json`; JSON: `plugin_config_json`; type: `json.RawMessage`; required: no
+
+PluginConfigJSON holds the UTF-8 JSON bytes from plugins[name] in restish.json on the "start" event, as a CBOR byte string, so plugin-owned values such as large integers arrive exactly as written. It is omitted when no config is stored for the plugin; an explicit JSON null is sent as the bytes "null". Command plugins get the same entry already parsed, as plugin_config in ConfigReadResponseMsg.
+
 **`Response`**
 
 CBOR: `response`; JSON: `response`; type: `FormatterResponse`; required: yes

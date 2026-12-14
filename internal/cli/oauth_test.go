@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/rest-sh/restish/v2/auth"
+	authpkg "github.com/rest-sh/restish/v2/internal/auth"
 )
 
 func oauthTokenResponse(r *http.Request, accessToken string) *http.Response {
@@ -951,5 +952,35 @@ func TestOAuthClientCredentials_UsesCachedTokenWithMissingEnvSecret(t *testing.T
 	}
 	if got := rr.Last().Header.Get("Authorization"); got != "Bearer cached-token" {
 		t.Fatalf("Authorization = %q, want cached token", got)
+	}
+}
+
+// TestAuthLogout_RemovesExternalToolCachedHeaders checks that logout also
+// drops the headers an external-tool helper cached with cachettl, which are
+// stored under the profile's key with a per-command, per-host suffix.
+func TestAuthLogout_RemovesExternalToolCachedHeaders(t *testing.T) {
+	cacheFile := filepath.Join(t.TempDir(), "tokens.json")
+	tc := auth.NewTokenCache(cacheFile)
+	cached := "myapi:default" + authpkg.ExternalToolCacheInfix + "0123456789abcdef"
+	other := "myapi:staging" + authpkg.ExternalToolCacheInfix + "0123456789abcdef"
+	for _, key := range []string{cached, other} {
+		if err := tc.Set(key, auth.CachedToken{AccessToken: `{"Authorization":["Bearer cached"]}`}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	cfg := `{"apis": {"myapi": {"base_url": "https://api.example.com", "profiles": {"default": {"auth": {"type": "external-tool", "params": {"commandline": "./sign", "cachettl": "10m"}}}}}}}`
+	c, _, _ := newTestCLI(t)
+	c.Hooks().ConfigPath = writeAPIConfig(t, cfg)
+	c.Hooks().TokenCachePath = cacheFile
+
+	if err := c.Run([]string{"restish", "api", "auth", "logout", "myapi"}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got, _ := auth.NewTokenCache(cacheFile).Get(cached); got != nil {
+		t.Error("cached external-tool headers survived logout")
+	}
+	if got, _ := auth.NewTokenCache(cacheFile).Get(other); got == nil {
+		t.Error("logout removed another profile's cached headers")
 	}
 }
