@@ -492,6 +492,14 @@ func mergeDefaultConfigForEmbedding(defaults, loaded *config.Config) *config.Con
 			merged.APIs[name] = api
 		}
 	}
+	if len(loaded.OpenAPIExtensionAliases) > 0 {
+		if merged.OpenAPIExtensionAliases == nil {
+			merged.OpenAPIExtensionAliases = map[string]string{}
+		}
+		for canonical, alias := range loaded.OpenAPIExtensionAliases {
+			merged.OpenAPIExtensionAliases[canonical] = alias
+		}
+	}
 	if len(loaded.AuthProfiles) > 0 {
 		if merged.AuthProfiles == nil {
 			merged.AuthProfiles = map[string]*config.AuthConfig{}
@@ -665,19 +673,21 @@ func (c *CLI) Run(args []string) error {
 		if pluginDeclaresHook(p.Manifest, "formatter") {
 			for _, name := range p.Manifest.FormatterNames {
 				c.formatters[name] = &output.PluginFormatter{
-					PluginPath: p.Path,
-					FormatName: name,
-					Context:    ctx,
-					Input:      c.Stdin,
+					PluginPath:   p.Path,
+					FormatName:   name,
+					PluginConfig: cfg.Plugins[p.Manifest.Name],
+					Context:      ctx,
+					Input:        c.Stdin,
 				}
 			}
 			for _, name := range p.Manifest.InteractiveFormatterNames {
 				c.formatters[name] = &output.PluginFormatter{
-					PluginPath:  p.Path,
-					FormatName:  name,
-					Context:     ctx,
-					Input:       c.Stdin,
-					Interactive: true,
+					PluginPath:   p.Path,
+					FormatName:   name,
+					PluginConfig: cfg.Plugins[p.Manifest.Name],
+					Context:      ctx,
+					Input:        c.Stdin,
+					Interactive:  true,
 				}
 			}
 		}
@@ -708,11 +718,7 @@ func (c *CLI) Run(args []string) error {
 	var promotedAPICmd *cobra.Command
 	for _, apiName := range c.generatedAPINamesForScan(argScan, cfg) {
 		apiCfg := cfg.APIs[apiName]
-		opOpts := spec.OperationOptions{
-			BaseURL:         effectiveProfileBaseURL(apiCfg, startupProfile),
-			OperationBase:   effectiveOperationBase(apiCfg, startupProfile),
-			ServerVariables: effectiveServerVariables(apiCfg, startupProfile),
-		}
+		opOpts := c.openAPIOperationOptions(apiCfg, startupProfile)
 		stateName := c.apiStateName(apiName)
 		if set, _, ok := spec.LoadOperationSetFromCacheStatus(c.specCacheDir(), stateName, Version, apiCfg.SpecFiles, opOpts, true); ok {
 			if apiCmd := c.buildAPICommandFromOperationSet(apiName, apiCfg, set, opOpts.OperationBase); apiCmd != nil {
@@ -751,6 +757,9 @@ func (c *CLI) Run(args []string) error {
 				root.AddCommand(apiCmd)
 			}
 		}
+	}
+	if completingRootCommand(argScan) && !c.hasPromotedAPI() {
+		c.addAPICompletionCommands(root, cfg)
 	}
 	c.addAPIShortNameCommands(root, cfg)
 	if err := c.applyCommandSurface(root, promotedAPICmd, argScan, cfg, args); err != nil {
@@ -877,6 +886,8 @@ type cliArgScan struct {
 	Silent                  bool
 	Bootstrap               bool
 	GeneratedAPICommandTree bool
+	// Positionals counts the non-flag arguments, the command names included.
+	Positionals int
 }
 
 func scanCLIArgs(args []string) cliArgScan {
@@ -949,6 +960,7 @@ func scanCLIArgs(args []string) cliArgScan {
 		}
 
 		if !strings.HasPrefix(arg, "-") {
+			scan.Positionals++
 			if scan.FirstCommand == "" {
 				scan.FirstCommand = arg
 			} else if scan.SecondCommand == "" {
@@ -985,11 +997,7 @@ func (c *CLI) refreshStaleGeneratedMetadataForCommand(ctx context.Context, scan 
 	if apiCfg == nil {
 		return
 	}
-	opts := spec.OperationOptions{
-		BaseURL:         effectiveProfileBaseURL(apiCfg, scan.ProfileName),
-		OperationBase:   effectiveOperationBase(apiCfg, scan.ProfileName),
-		ServerVariables: effectiveServerVariables(apiCfg, scan.ProfileName),
-	}
+	opts := c.openAPIOperationOptions(apiCfg, scan.ProfileName)
 	stateName := c.apiStateName(scan.FirstCommand)
 	_, status, ok := spec.LoadOperationSetFromCacheStatus(c.specCacheDir(), stateName, Version, apiCfg.SpecFiles, opts, true)
 	if !ok {
@@ -1070,6 +1078,36 @@ func effectiveServerVariables(apiCfg *config.APIConfig, profileName string) map[
 	return out
 }
 
+func (c *CLI) openAPIOperationOptions(apiCfg *config.APIConfig, profileName string) spec.OperationOptions {
+	return spec.OperationOptions{
+		BaseURL:          effectiveProfileBaseURL(apiCfg, profileName),
+		OperationBase:    effectiveOperationBase(apiCfg, profileName),
+		ServerVariables:  effectiveServerVariables(apiCfg, profileName),
+		ExtensionAliases: c.effectiveOpenAPIExtensionAliases(apiCfg),
+	}
+}
+
+func (c *CLI) effectiveOpenAPIExtensionAliases(apiCfg *config.APIConfig) map[string]string {
+	var aliases map[string]string
+	if c != nil && c.cfg != nil {
+		for canonical, alias := range c.cfg.OpenAPIExtensionAliases {
+			if aliases == nil {
+				aliases = map[string]string{}
+			}
+			aliases[canonical] = alias
+		}
+	}
+	if apiCfg != nil {
+		for canonical, alias := range apiCfg.OpenAPIExtensionAliases {
+			if aliases == nil {
+				aliases = map[string]string{}
+			}
+			aliases[canonical] = alias
+		}
+	}
+	return aliases
+}
+
 func effectiveURLOverrides(apiCfg *config.APIConfig, profileName string) map[string]string {
 	if apiCfg == nil {
 		return nil
@@ -1093,6 +1131,37 @@ func effectiveURLOverrides(apiCfg *config.APIConfig, profileName string) map[str
 		}
 	}
 	return out
+}
+
+// completingRootCommand reports whether the shell is completing the first word
+// (`restish <TAB>`, `restish ap<TAB>`): __complete followed by that word only.
+func completingRootCommand(scan cliArgScan) bool {
+	return (scan.FirstCommand == "__complete" || scan.FirstCommand == "__completeNoDesc") && scan.Positionals == 2
+}
+
+// addAPICompletionCommands registers, for root completion, a placeholder for
+// every API whose spec looks available (spec.SpecLikelyAvailable), carrying
+// the short description its generated command would have. Decoding every cached spec only to list the API names
+// made `restish <TAB>` slow with many APIs. APIs without a cached spec keep the
+// "Generic requests" command added by addAPIShortNameCommands.
+func (c *CLI) addAPICompletionCommands(root *cobra.Command, cfg *config.Config) {
+	if cfg == nil {
+		return
+	}
+	for _, apiName := range sortedAPINames(cfg) {
+		if isBuiltinCommandName(apiName) || rootHasCommand(root, apiName) {
+			continue
+		}
+		if !spec.SpecLikelyAvailable(c.specCacheDir(), c.apiStateName(apiName), cfg.APIs[apiName].SpecFiles) {
+			continue
+		}
+		root.AddCommand(&cobra.Command{
+			Use:     apiName,
+			Short:   fmt.Sprintf("Commands generated from the %s API spec", apiName),
+			GroupID: rootGroupAPI,
+			RunE:    func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
+		})
+	}
 }
 
 func (c *CLI) addAPIShortNameCommands(root *cobra.Command, cfg *config.Config) {
@@ -1249,11 +1318,24 @@ func (c *CLI) generatedAPINamesForScan(scan cliArgScan, cfg *config.Config) []st
 		}
 		return []string{promoted}
 	}
+	if completingRootCommand(scan) {
+		// Root command names and short descriptions do not need any spec:
+		// see addAPICompletionCommands.
+		return nil
+	}
 	if scan.GeneratedAPICommandTree {
 		if scan.FirstCommand != "" && !isBuiltinCommandName(scan.FirstCommand) {
 			if _, ok := cfg.APIs[scan.FirstCommand]; ok {
 				return []string{scan.FirstCommand}
 			}
+		}
+		// Shell completion: the API name is the word after __complete. Only the
+		// APIs it can still name are needed, i.e. those it is a prefix of: the API
+		// being typed, or the API whose operations are being completed. Loading
+		// every cached spec here made each <TAB> decode all of them.
+		if isShellCompletionCommand(scan.FirstCommand) && scan.SecondCommand != "" &&
+			!isBuiltinCommandName(scan.SecondCommand) {
+			return apiNamesWithPrefix(cfg, scan.SecondCommand)
 		}
 		return sortedAPINames(cfg)
 	}
@@ -1264,6 +1346,22 @@ func (c *CLI) generatedAPINamesForScan(scan cliArgScan, cfg *config.Config) []st
 		return []string{scan.FirstCommand}
 	}
 	return nil
+}
+
+func isShellCompletionCommand(name string) bool {
+	return name == "__complete" || name == "__completeNoDesc"
+}
+
+// apiNamesWithPrefix returns the sorted names of the configured APIs starting
+// with prefix.
+func apiNamesWithPrefix(cfg *config.Config, prefix string) []string {
+	names := []string{}
+	for _, name := range sortedAPINames(cfg) {
+		if strings.HasPrefix(name, prefix) {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 func sortedAPINames(cfg *config.Config) []string {

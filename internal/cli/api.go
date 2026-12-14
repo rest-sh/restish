@@ -16,6 +16,7 @@ import (
 
 	"github.com/rest-sh/restish/v2/auth"
 	"github.com/rest-sh/restish/v2/config"
+	authpkg "github.com/rest-sh/restish/v2/internal/auth"
 	"github.com/rest-sh/restish/v2/internal/cache"
 	internalconfig "github.com/rest-sh/restish/v2/internal/config"
 	"github.com/rest-sh/restish/v2/internal/output"
@@ -86,7 +87,7 @@ func (c *CLI) addAPICommand(root *cobra.Command) {
 	connectCmd.Flags().Bool("allow-cross-origin-spec", false, "Allow safe Link-header spec discovery from another host; private/local follow targets are still rejected")
 	connectCmd.Flags().Bool("no-discover", false, "Register the API locally without network spec discovery")
 	connectCmd.Flags().String("spec", "", "OpenAPI spec URL or local file to use instead of discovery")
-	connectCmd.Flags().Bool("replace", false, "Replace existing profiles with discovered OpenAPI/x-cli-config defaults")
+	connectCmd.Flags().Bool("replace", false, "Replace existing profiles and reapply discovered x-cli-config defaults")
 	connectCmd.Flags().Bool("yes", false, "Accept safe api connect prompts without asking")
 	apiCmd.AddCommand(connectCmd)
 	apiCmd.AddCommand(&cobra.Command{
@@ -192,6 +193,10 @@ func (c *CLI) runAPIAuthLogout(cmd *cobra.Command, args []string) error {
 	if err := tc.Delete(key); err != nil {
 		return fmt.Errorf("auth logout: %w", err)
 	}
+	// Headers cached by external-tool cachettl live under the profile key.
+	if err := tc.DeletePrefix(key + authpkg.ExternalToolCacheInfix); err != nil {
+		return fmt.Errorf("auth logout: %w", err)
+	}
 	if prof := apiCfg.Profiles[profileName]; prof != nil {
 		resolved, err := c.resolveProfileAuth(apiName, profileName, prof)
 		if err != nil {
@@ -199,6 +204,9 @@ func (c *CLI) runAPIAuthLogout(cmd *cobra.Command, args []string) error {
 		}
 		if resolved.CacheKey != "" {
 			if err := tc.Delete(resolved.CacheKey); err != nil {
+				return fmt.Errorf("auth logout: %w", err)
+			}
+			if err := tc.DeletePrefix(resolved.CacheKey + authpkg.ExternalToolCacheInfix); err != nil {
 				return fmt.Errorf("auth logout: %w", err)
 			}
 		}
@@ -345,17 +353,13 @@ func (c *CLI) syncOneAPI(cmd *cobra.Command, apiName string, sharedTransport htt
 			apiCfg = syncedCfg
 		}
 		c.emitGeneratedCommandWarnings(apiName, apiCfg, apiSpec, profileName)
-		opOpts := spec.OperationOptions{
-			BaseURL:         effectiveProfileBaseURL(apiCfg, profileName),
-			OperationBase:   effectiveOperationBase(apiCfg, profileName),
-			ServerVariables: effectiveServerVariables(apiCfg, profileName),
-		}
+		opOpts := c.openAPIOperationOptions(apiCfg, profileName)
 		if err := spec.StoreSpecInCache(c.specCacheDir(), c.apiStateName(apiName), Version, apiSpec, apiCfg.SpecFiles, opOpts, 0); err != nil {
 			c.warnf("could not cache generated commands for API %q: %v; run 'restish api sync %s' before using generated help", apiName, err, apiName)
 		}
 		style := humanTextStyleFor(c.Stdout)
-		if report, err := apiSpec.XCLIExtensionReport(); err == nil {
-			c.printXCLIExtensionSummary(report)
+		if set, err := apiSpec.OperationSet(opOpts); err == nil {
+			c.printXCLIExtensionSummary(set.XCLIExtensions)
 		}
 		fmt.Fprintf(c.Stdout, "%s spec for %q.\n", style.ok("Synced"), apiName)
 	} else {
@@ -376,7 +380,7 @@ func (c *CLI) runAPIConnect(cmd *cobra.Command, args []string) error {
 	allowCrossOrigin, _ := cmd.Flags().GetBool("allow-cross-origin-spec")
 	noDiscover, _ := cmd.Flags().GetBool("no-discover")
 	explicitSpec, _ := cmd.Flags().GetString("spec")
-	replaceProfiles, _ := cmd.Flags().GetBool("replace")
+	replaceDefaults, _ := cmd.Flags().GetBool("replace")
 	yes, _ := cmd.Flags().GetBool("yes")
 	promptAnswers, setupExprs, err := parseAPIConfigureSetupExpressions(args[2:])
 	if err != nil {
@@ -455,7 +459,7 @@ func (c *CLI) runAPIConnect(cmd *cobra.Command, args []string) error {
 		}
 		if xcli != nil {
 			xcli = xcli.Normalize()
-			if !replaceProfiles {
+			if !replaceDefaults {
 				removeExistingXCLIProfiles(xcli, existingAPI)
 			}
 			if !fallbackXCLI {
@@ -463,12 +467,12 @@ func (c *CLI) runAPIConnect(cmd *cobra.Command, args []string) error {
 					return err
 				}
 			}
-			if len(xcli.Profiles) > 0 {
-				c.applyXCLIConfig(apiCfg, xcli.Resolve(apiSpec))
-				if fallbackXCLI {
-					if err := c.configureFallbackAuth(requestContext(cmd), apiCfg, discovery, promptAnswers); err != nil {
-						return err
-					}
+			if err := c.applyXCLIConfig(apiCfg, xcli.Resolve(apiSpec)); err != nil {
+				return err
+			}
+			if fallbackXCLI && len(xcli.Profiles) > 0 {
+				if err := c.configureFallbackAuth(requestContext(cmd), apiCfg, discovery, promptAnswers); err != nil {
+					return err
 				}
 			}
 		}
@@ -481,12 +485,15 @@ func (c *CLI) runAPIConnect(cmd *cobra.Command, args []string) error {
 			return err
 		}
 	}
-	if !replaceProfiles {
+	if !replaceDefaults {
 		if err := preserveExistingProfiles(apiCfg, existingAPI); err != nil {
 			return err
 		}
+		if existingAPI != nil && existingAPI.CommandLayout != "" {
+			apiCfg.CommandLayout = existingAPI.CommandLayout
+		}
 	}
-	preservedProfiles := preservedProfileNames(existingAPI, replaceProfiles)
+	preservedProfiles := preservedProfileNames(existingAPI, replaceDefaults)
 	if len(setupExprs) > 0 {
 		patched, err := c.applyAPIShorthandConfig(apiName, apiCfg, setupExprs)
 		if err != nil {
@@ -507,11 +514,7 @@ func (c *CLI) runAPIConnect(cmd *cobra.Command, args []string) error {
 	}
 	if apiSpec != nil {
 		c.emitGeneratedCommandWarnings(apiName, apiCfg, apiSpec, "default")
-		opOpts := spec.OperationOptions{
-			BaseURL:         effectiveProfileBaseURL(apiCfg, "default"),
-			OperationBase:   effectiveOperationBase(apiCfg, "default"),
-			ServerVariables: effectiveServerVariables(apiCfg, "default"),
-		}
+		opOpts := c.openAPIOperationOptions(apiCfg, "default")
 		if err := spec.StoreSpecInCache(c.specCacheDir(), c.apiStateName(apiName), Version, apiSpec, apiCfg.SpecFiles, opOpts, 0); err != nil {
 			c.warnf("could not cache generated commands for API %q: %v; run 'restish api sync %s' before using generated help", apiName, err, apiName)
 		}
@@ -519,8 +522,8 @@ func (c *CLI) runAPIConnect(cmd *cobra.Command, args []string) error {
 	c.printConfigWrittenPath()
 	style := humanTextStyleFor(c.Stdout)
 	if apiSpec != nil {
-		if report, err := apiSpec.XCLIExtensionReport(); err == nil {
-			c.printXCLIExtensionSummary(report)
+		if set, err := apiSpec.OperationSet(c.openAPIOperationOptions(apiCfg, "default")); err == nil {
+			c.printXCLIExtensionSummary(set.XCLIExtensions)
 		}
 	}
 	if len(preservedProfiles) > 0 {
@@ -584,7 +587,7 @@ func (c *CLI) configureAllowedOperationOrigins(cmd *cobra.Command, apiName strin
 		return nil
 	}
 	label := fmt.Sprintf("Allow generated operations to call %s? This writes allowed_operation_origins: %s [Y/n] ", strings.Join(origins, ", "), strings.Join(suggestions, ", "))
-	ok, err := c.Confirm(requestContext(cmd), label)
+	ok, err := c.confirmDefault(requestContext(cmd), label, true)
 	if err != nil {
 		return err
 	}
@@ -674,11 +677,7 @@ func (c *CLI) emitGeneratedCommandWarnings(apiName string, apiCfg *config.APICon
 	if apiCfg == nil || apiSpec == nil {
 		return
 	}
-	opOpts := spec.OperationOptions{
-		BaseURL:         effectiveProfileBaseURL(apiCfg, profileName),
-		OperationBase:   effectiveOperationBase(apiCfg, profileName),
-		ServerVariables: effectiveServerVariables(apiCfg, profileName),
-	}
+	opOpts := c.openAPIOperationOptions(apiCfg, profileName)
 	set, err := apiSpec.OperationSet(opOpts)
 	if err == nil {
 		for _, issue := range operationSecurityIssues(set.Operations) {
@@ -1095,9 +1094,16 @@ func xcliPromptLooksSecret(name string) bool {
 // Auth type "external-tool" is rejected: a server-provided x-cli-config
 // could otherwise pre-seed arbitrary shell-command execution on the next
 // authenticated request.
-func (c *CLI) applyXCLIConfig(apiCfg *config.APIConfig, xcli *spec.XCLIConfig) {
+func (c *CLI) applyXCLIConfig(apiCfg *config.APIConfig, xcli *spec.XCLIConfig) error {
+	// command_layout is a server-supplied hint, so an invalid value is
+	// ignored with a warning instead of failing the whole connect.
+	if err := config.ValidateCommandLayout(xcli.CommandLayout); err != nil {
+		c.warnf("ignoring x-cli-config.command_layout: %v", err)
+	} else if xcli.CommandLayout != "" {
+		apiCfg.CommandLayout = xcli.CommandLayout
+	}
 	if len(xcli.Profiles) == 0 {
-		return
+		return nil
 	}
 	if apiCfg.Profiles == nil {
 		apiCfg.Profiles = make(map[string]*config.ProfileConfig)
@@ -1145,6 +1151,7 @@ func (c *CLI) applyXCLIConfig(apiCfg *config.APIConfig, xcli *spec.XCLIConfig) {
 		}
 		apiCfg.Profiles[name] = prof
 	}
+	return nil
 }
 
 func (c *CLI) discoveryTransport(ctx context.Context, apiCfg *config.APIConfig, profileName string) (http.RoundTripper, interface{ Close() error }, error) {

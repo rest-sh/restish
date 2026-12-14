@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
+	"mime"
 	"mime/multipart"
 	"net/textproto"
 	"net/url"
@@ -12,6 +14,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/amazon-ion/ion-go/ion"
@@ -21,7 +24,10 @@ import (
 )
 
 // MultipartBody carries a structured multipart/form-data body plus optional
-// per-field Content-Type metadata from an OpenAPI encoding object.
+// per-field Content-Type metadata (OpenAPI encoding.contentType or equivalent).
+// File references may also set their part Content-Type with a curl-style
+// ";type=<media-type>" suffix ("@path;type=..."); an inline type overrides
+// ContentTypes for that field.
 type MultipartBody struct {
 	Value        any
 	ContentTypes map[string]string
@@ -41,8 +47,8 @@ func Default() *Registry {
 			return json.Marshal(v)
 		},
 		Unmarshal: func(data []byte) (any, error) {
-			var v any
-			if err := json.Unmarshal(data, &v); err != nil {
+			v, err := UnmarshalJSON(data)
+			if err != nil {
 				if seq, seqErr := unmarshalJSONSequence(data); seqErr == nil {
 					return seq, nil
 				}
@@ -65,8 +71,8 @@ func Default() *Registry {
 				if len(line) == 0 {
 					continue
 				}
-				var v any
-				if err := json.Unmarshal(line, &v); err != nil {
+				v, err := UnmarshalJSON(line)
+				if err != nil {
 					return nil, err
 				}
 				out = append(out, v)
@@ -274,8 +280,62 @@ func Default() *Registry {
 	return r
 }
 
+// UnmarshalJSON decodes one JSON value while preserving integers that float64
+// cannot represent exactly.
+func UnmarshalJSON(data []byte) (any, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return nil, err
+	}
+	if err := dec.Decode(new(any)); err != io.EOF {
+		if err == nil {
+			err = fmt.Errorf("multiple JSON values")
+		}
+		return nil, err
+	}
+	return normalizeJSONNumbers(v), nil
+}
+
+func normalizeJSONNumbers(v any) any {
+	switch value := v.(type) {
+	case json.Number:
+		if value.String() == "-0" {
+			return math.Copysign(0, -1)
+		}
+		if !strings.ContainsAny(value.String(), ".eE") {
+			if i, err := value.Int64(); err == nil {
+				const maxExactFloatInteger = int64(1 << 53)
+				if -maxExactFloatInteger <= i && i <= maxExactFloatInteger {
+					return float64(i)
+				}
+				return i
+			}
+			if u, err := strconv.ParseUint(value.String(), 10, 64); err == nil {
+				return u
+			}
+			return value
+		}
+		if f, err := value.Float64(); err == nil {
+			return f
+		}
+		return value
+	case []any:
+		for i := range value {
+			value[i] = normalizeJSONNumbers(value[i])
+		}
+	case map[string]any:
+		for key := range value {
+			value[key] = normalizeJSONNumbers(value[key])
+		}
+	}
+	return v
+}
+
 func unmarshalJSONSequence(data []byte) ([]any, error) {
 	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
 	out := make([]any, 0)
 	for {
 		var v any
@@ -285,7 +345,7 @@ func unmarshalJSONSequence(data []byte) ([]any, error) {
 			}
 			return nil, err
 		}
-		out = append(out, v)
+		out = append(out, normalizeJSONNumbers(v))
 	}
 	if len(out) < 2 {
 		return nil, fmt.Errorf("JSON sequence must contain at least two values")
@@ -446,17 +506,57 @@ func addMultipartParts(writer *multipart.Writer, prefix string, v any, opts mult
 		if prefix == "" {
 			return fmt.Errorf("multipart bodies must be an object")
 		}
-		if literal, ok := multipartEscapedAtLiteral(v); ok {
-			return writeMultipartField(writer, prefix, literal, opts.contentTypes[prefix])
+		value, inlineType := splitMultipartPartValue(v)
+		contentType := opts.contentTypes[prefix]
+		if inlineType != "" {
+			contentType = inlineType
 		}
-		if filePath, ok := multipartFilePath(v); ok {
-			return addMultipartFile(writer, prefix, filePath, opts.contentTypes[prefix])
-		} else if err := multipartFileReferenceError(v); err != nil {
+		if literal, ok := multipartEscapedAtLiteral(value); ok {
+			return writeMultipartField(writer, prefix, literal, contentType)
+		}
+		if filePath, ok := multipartFilePath(value); ok {
+			return addMultipartFile(writer, prefix, filePath, contentType)
+		} else if err := multipartFileReferenceError(value); err != nil {
 			return err
 		}
-		return writeMultipartField(writer, prefix, v, opts.contentTypes[prefix])
+		return writeMultipartField(writer, prefix, value, contentType)
 	}
 	return nil
+}
+
+// splitMultipartPartValue strips an optional curl-style ";type=<media-type>"
+// suffix from a multipart file reference ("@path;type=application/json") so
+// callers can set a file part's Content-Type without OpenAPI encoding
+// metadata. Only unescaped "@" file references take a suffix: text fields are
+// sent exactly as written, so a value that happens to contain ";type=" is
+// never rewritten. A suffix that is not a valid media type, or a reference
+// that already names an existing file, is left alone.
+func splitMultipartPartValue(v any) (any, string) {
+	s, ok := v.(string)
+	if !ok || !strings.HasPrefix(s, "@") || strings.HasPrefix(s, "@@") {
+		return v, ""
+	}
+	if _, isFile := multipartFilePath(s); isFile {
+		return v, ""
+	}
+	value, contentType := splitMultipartContentType(s)
+	if contentType == "" {
+		return v, ""
+	}
+	return value, contentType
+}
+
+func splitMultipartContentType(s string) (value, contentType string) {
+	const marker = ";type="
+	idx := strings.LastIndex(strings.ToLower(s), marker)
+	if idx < 0 {
+		return s, ""
+	}
+	contentType = strings.TrimSpace(s[idx+len(marker):])
+	if mediaType, _, err := mime.ParseMediaType(contentType); err != nil || !strings.Contains(mediaType, "/") {
+		return s, ""
+	}
+	return s[:idx], contentType
 }
 
 func writeMultipartField(writer *multipart.Writer, fieldName string, value any, contentType string) error {

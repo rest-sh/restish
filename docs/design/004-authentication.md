@@ -195,6 +195,10 @@ Refresh semantics matter:
 - transient refresh failures should be surfaced clearly
 - automatic fallback from refresh failure to a browser flow should only happen
   when the failure mode justifies it
+- the fallback triggers on OAuth `invalid_grant` and on a small, explicit list
+  of provider `error_code` values that mean the refresh token or session is
+  gone (currently Supabase GoTrue's); unknown codes, network errors, and 5xx
+  responses are surfaced instead
 
 ## OAuth Design
 
@@ -273,10 +277,10 @@ responses remain visible to Restish.
 
 Authorization code flow should support both:
 
-- local-browser callback on localhost
+- local-browser callback on loopback
 - explicit headless/manual fallback for SSH/remote use
 
-The localhost callback server must:
+The local callback server must:
 
 - validate path and state
 - ignore irrelevant requests like `/favicon.ico`
@@ -301,10 +305,16 @@ registration, redirect URI policy, consent UX, token semantics, and debugging;
 the operator should choose it in config.
 
 Local HTTPS callbacks are supported for providers that reject HTTP redirect
-URIs. The callback listener stays on `localhost`; `redirect_scheme` selects
-`http` or `https`, and HTTPS requires operator-supplied `redirect_cert` and
-`redirect_key` files. Restish does not generate certificates, install trust
-roots, or broaden OAuth endpoint scheme validation on the user's behalf.
+URIs. The callback listener stays on loopback. `redirect_url` can select an
+exact `localhost`, `.localhost`, loopback IP, or loopback-resolving hostname
+and overrides the separate scheme, port, and path settings. The listener binds
+every loopback address the host resolves to and succeeds if at least one binds,
+so an unavailable address family (such as `::1` with IPv6 disabled) does not
+break login. Manual code entry skips the hostname lookup because no listener
+runs on this machine; non-loopback IP literals are still rejected. HTTPS requires
+operator-supplied `redirect_cert` and `redirect_key` files. Restish does not
+generate certificates, install trust roots, or broaden OAuth endpoint scheme
+validation on the user's behalf.
 
 ### Client Credentials Flow
 
@@ -337,6 +347,15 @@ Restish sends request metadata as JSON on stdin, and the tool returns JSON
 header or URI updates on stdout. A new opt-in output mode,
 `params.output: bearer-token`, treats stdout as the bearer token and sets
 `Authorization: Bearer <token>`.
+
+`params.cachettl` (a duration, unset by default) keeps the headers the tool
+added in the token cache, keyed by API profile, command line and host, and
+reuses them until the duration expires instead of running the tool for every
+request. It is meant for credential helpers whose answer depends on the host
+alone; a tool that rewrites the URI is never cached, and request signers leave
+it unset. A cached `external-tool` is the one external-tool case that takes part
+in 401 recovery: the cached headers are dropped, the tool runs again and the
+request is retried once.
 
 External auth commands remain trusted local code. Restish requires command
 approval, streams stderr to the user, captures a bounded stderr excerpt for

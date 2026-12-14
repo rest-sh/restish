@@ -102,6 +102,7 @@ Top-level config is JSONC with strict decoded fields:
 | Path | Type | Meaning |
 | --- | --- | --- |
 | `apis` | map | API registrations keyed by short name. |
+| `openapi_extension_aliases` | map | Recognized OpenAPI extension semantics mapped to alternate extension names. |
 | `auth_profiles` | map | Shared auth configs referenced by profile or credential `auth_ref`. |
 | `cache.max_size` | string | Disk cache size such as `100MB`. |
 | `theme` | map | Auto-output and terminal transcript style entries. |
@@ -121,6 +122,7 @@ API fields:
 | `allow_cross_origin_spec` | bool | Permit safe cross-origin Link spec discovery. |
 | `operation_base` | string | Absolute path prefix resolved against `base_url` for generated operations. |
 | `command_layout` | string | `flat` or `tags`; empty means `flat`. |
+| `openapi_extension_aliases` | map | API-specific OpenAPI extension aliases overriding global aliases. |
 | `server_variables` | map | Explicit OpenAPI server URL variable values used for generated operation paths. |
 | `retry_max_wait` | string duration | API-local cap for `Retry-After`/`X-Retry-In` when no flag/env override is set. |
 | `preserve_header_case` | bool | Opt-in HTTP/1.x compatibility mode for broken servers that treat request header names as case-sensitive. |
@@ -229,7 +231,7 @@ preserve.
 
 | Command | Local state touched | Safety contract |
 | --- | --- | --- |
-| `api connect` | `restish.json`, spec cache, generated-operation cache | Without `--replace`, refresh API-level metadata and cache state while preserving existing profiles and credentials. With `--replace`, regenerate replaceable profiles while preserving values that cannot be rediscovered safely. |
+| `api connect` | `restish.json`, spec cache, generated-operation cache | Without `--replace`, refresh API-level metadata and cache state while preserving existing profiles, credentials, and explicit local defaults. With `--replace`, regenerate replaceable profiles and reapply contract-provided defaults while preserving values that cannot be rediscovered safely. |
 | `api sync` | spec cache, generated-operation cache, sometimes `restish.json` API metadata | Refresh discovered API metadata and generated operations without replacing credential-containing profiles. |
 | `api set` | one API section in `restish.json` | Patch only the requested API fields and preserve comments/formatting when possible. |
 | `api remove` | `restish.json`, API-owned HTTP cache namespaces, API-scoped auth token cache entries | Remove the API and clean API-owned local state. Shared auth-profile tokens are removed only when no remaining API references that shared profile. |

@@ -230,6 +230,25 @@ func TestResponseMiddlewarePluginModify(t *testing.T) {
 	}
 }
 
+// TestResponseMiddlewarePluginRunsAfterTimedResponseBodyClose verifies that
+// closing a bounded response body does not cancel the command-scoped plugin
+// invocation that follows it.
+func TestResponseMiddlewarePluginRunsAfterTimedResponseBodyClose(t *testing.T) {
+	installHookPlugin(t)
+	t.Setenv("RSH_HOOK_RM_BEHAVIOR", "")
+
+	srv := hookJSONServer(t, 200, `{"hello":"world"}`)
+	c, out, _ := newTestCLI(t)
+	c.Hooks().ConfigPath = sharedPluginConfigPath(t)
+	if err := c.Run([]string{"restish", "get", "--rsh-timeout", "1s", "-o", "json", srv.URL}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if !strings.Contains(out.String(), "plugin_added") {
+		t.Errorf("expected plugin_added in output, got:\n%s", out.String())
+	}
+}
+
 func TestResponseMiddlewarePluginBypassedForRawRedirect(t *testing.T) {
 	installHookPlugin(t)
 	t.Setenv("RSH_HOOK_RM_BEHAVIOR", "")
@@ -435,6 +454,24 @@ func TestFormatterPlugin(t *testing.T) {
 
 	if !strings.Contains(out.String(), "HOOK FORMATTED") {
 		t.Errorf("expected HOOK FORMATTED in output, got:\n%s", out.String())
+	}
+}
+
+func TestFormatterPluginReceivesConfig(t *testing.T) {
+	installHookPlugin(t)
+
+	srv := hookJSONServer(t, 200, `{"hello":"world"}`)
+	c, out, _ := newTestCLI(t)
+	c.Hooks().ConfigPath = sharedPluginConfigPath(t)
+	if err := os.WriteFile(c.Hooks().ConfigPath, []byte(`{"plugins":{"hookplugin":{"mode":"compact","limit":9007199254740993}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Run([]string{"restish", "get", "-o", "hookformat", srv.URL}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if !strings.Contains(out.String(), `PLUGIN CONFIG {"mode":"compact","limit":9007199254740993}`) {
+		t.Fatalf("formatter output omitted plugin config:\n%s", out.String())
 	}
 }
 
