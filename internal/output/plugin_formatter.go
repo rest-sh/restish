@@ -2,6 +2,7 @@ package output
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -17,10 +18,11 @@ import (
 // receives a short formatter session over CBOR on stdin. Its stdout is raw by
 // default or framed when formatter.host_fallback is required.
 type PluginFormatter struct {
-	PluginPath string
-	FormatName string
-	Context    context.Context
-	Timeout    time.Duration
+	PluginPath   string
+	FormatName   string
+	PluginConfig json.RawMessage
+	Context      context.Context
+	Timeout      time.Duration
 	// HostFallback enables framed formatter output and delegation to the auto
 	// formatter. It is set for plugins requiring formatter.host_fallback.
 	HostFallback bool
@@ -41,10 +43,11 @@ func (f *PluginFormatter) Format(w io.Writer, resp *Response, color bool) error 
 		return f.formatWithHostFallback(w, resp, color)
 	}
 	stream, err := startPluginFormatterStream(f.context(), f.PluginPath, w, pluginwire.FormatterRequest{
-		Type:   "formatter",
-		Format: f.FormatName,
-		Color:  color,
-		Event:  "start",
+		Type:             "formatter",
+		Format:           f.FormatName,
+		Color:            color,
+		Event:            "start",
+		PluginConfigJSON: f.PluginConfig,
 		Response: pluginwire.FormatterResponse{
 			Proto:   resp.Proto,
 			Status:  resp.Status,
@@ -73,11 +76,12 @@ func (f *PluginFormatter) FormatValue(w io.Writer, value any, color bool) error 
 		return f.formatValueWithHostFallback(w, value, color)
 	}
 	stream, err := startPluginFormatterStream(f.context(), f.PluginPath, w, pluginwire.FormatterRequest{
-		Type:     "formatter",
-		Format:   f.FormatName,
-		Color:    color,
-		Event:    "start",
-		Response: pluginwire.FormatterResponse{},
+		Type:             "formatter",
+		Format:           f.FormatName,
+		Color:            color,
+		Event:            "start",
+		PluginConfigJSON: f.PluginConfig,
+		Response:         pluginwire.FormatterResponse{},
 	})
 	if err != nil {
 		return fmt.Errorf("formatter plugin %s: %w", f.FormatName, err)
@@ -108,10 +112,11 @@ func (f *PluginFormatter) StartValueStream(w io.Writer, base *Response, color bo
 		return f.startValueStreamWithHostFallback(w, base, color)
 	}
 	stream, err := startPluginFormatterStream(f.context(), f.PluginPath, w, pluginwire.FormatterRequest{
-		Type:   "formatter",
-		Format: f.FormatName,
-		Color:  color,
-		Event:  "start",
+		Type:             "formatter",
+		Format:           f.FormatName,
+		Color:            color,
+		Event:            "start",
+		PluginConfigJSON: f.PluginConfig,
 		Response: pluginwire.FormatterResponse{
 			Proto:   base.Proto,
 			Status:  base.Status,
@@ -406,6 +411,7 @@ func (s *pluginFormatterOutputSession) Close() error {
 }
 
 func (f *PluginFormatter) startOutputSession(w io.Writer, req pluginwire.FormatterRequest) (*pluginFormatterOutputSession, bool, error) {
+	req.PluginConfigJSON = f.PluginConfig
 	stream, err := startPluginFormatterOutputStream(f.context(), f.PluginPath)
 	if err != nil {
 		return nil, false, fmt.Errorf("formatter plugin %s: %w", f.FormatName, err)

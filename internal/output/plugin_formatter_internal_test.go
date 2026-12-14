@@ -160,7 +160,8 @@ func TestPluginFormatterStreamFallsBackToAutoFormatter(t *testing.T) {
 	t.Cleanup(func() { startPluginFormatterOutputStream = oldStart })
 
 	var out bytes.Buffer
-	formatter := &PluginFormatter{FormatName: "progress", HostFallback: true}
+	config := []byte(`{"large":9007199254740993}`)
+	formatter := &PluginFormatter{FormatName: "progress", HostFallback: true, PluginConfig: config}
 	stream, err := formatter.StartValueStream(&out, &Response{}, false)
 	if err != nil {
 		t.Fatalf("StartValueStream: %v", err)
@@ -178,6 +179,14 @@ func TestPluginFormatterStreamFallsBackToAutoFormatter(t *testing.T) {
 	}
 	if !fake.closed || len(fake.sent) != 3 || fake.sent[0].RequestID != 1 || fake.sent[1].RequestID != 2 || fake.sent[2].RequestID != 3 {
 		t.Fatalf("closed=%t requests=%#v", fake.closed, fake.sent)
+	}
+	if !bytes.Equal(fake.sent[0].PluginConfigJSON, config) {
+		t.Fatalf("start config = %s, want %s", fake.sent[0].PluginConfigJSON, config)
+	}
+	for _, req := range fake.sent[1:] {
+		if len(req.PluginConfigJSON) != 0 {
+			t.Fatalf("unexpected config on %s", req.Event)
+		}
 	}
 }
 
