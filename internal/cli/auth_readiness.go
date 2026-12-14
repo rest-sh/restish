@@ -163,6 +163,11 @@ func operationSecurityIssueText(requirement spec.CredentialRequirement) (string,
 	}
 }
 
+// maxSecurityIssueOperations bounds how many affected operations one warning
+// lists, so a large spec with one undeclared scheme does not flood stderr on
+// every sync.
+const maxSecurityIssueOperations = 10
+
 func formatOperationSecurityIssues(counts map[operationSecurityIssueKey]int, unit string, tagsByIssue, operationsByIssue map[operationSecurityIssueKey]map[string]bool) []string {
 	keys := make([]operationSecurityIssueKey, 0, len(counts))
 	for key := range counts {
@@ -197,8 +202,15 @@ func formatOperationSecurityIssues(counts map[operationSecurityIssueKey]int, uni
 		}
 		if len(operationNames) > 0 {
 			details = append(details, "  operations:")
-			for _, operationName := range operationNames {
+			shown := operationNames
+			if len(shown) > maxSecurityIssueOperations {
+				shown = shown[:maxSecurityIssueOperations]
+			}
+			for _, operationName := range shown {
 				details = append(details, "    - "+operationName)
+			}
+			if hidden := len(operationNames) - len(shown); hidden > 0 {
+				details = append(details, fmt.Sprintf("    ... and %d more", hidden))
 			}
 		}
 		details = append(details, "  action: "+action)
