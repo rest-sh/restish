@@ -710,6 +710,11 @@ func (c *CLI) Run(args []string) error {
 		if err != nil {
 			continue
 		}
+		if s == nil && !completingCommand(argScan) {
+			if decodeErr := spec.CacheDecodeError(c.specCacheDir(), stateName); decodeErr != nil {
+				c.warnf("ignoring unreadable spec cache for %q (%v); run 'restish api sync %s' to rebuild it", apiName, decodeErr, apiName)
+			}
+		}
 		if s == nil && spec.HasLocalSpecFiles(apiCfg.SpecFiles) {
 			s, err = c.discoverSpec(ctx, apiName)
 		}
@@ -1109,7 +1114,11 @@ func effectiveURLOverrides(apiCfg *config.APIConfig, profileName string) map[str
 // completingRootCommand reports whether the shell is completing the first word
 // (`restish <TAB>`, `restish ap<TAB>`): __complete followed by that word only.
 func completingRootCommand(scan cliArgScan) bool {
-	return (scan.FirstCommand == "__complete" || scan.FirstCommand == "__completeNoDesc") && scan.Positionals == 2
+	return completingCommand(scan) && scan.Positionals == 2
+}
+
+func completingCommand(scan cliArgScan) bool {
+	return scan.FirstCommand == "__complete" || scan.FirstCommand == "__completeNoDesc"
 }
 
 // addAPICompletionCommands registers, for root completion, a placeholder for

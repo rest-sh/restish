@@ -121,16 +121,8 @@ func readCache(cacheDir, apiName, version string) (*cacheEntry, bool) {
 }
 
 func readCacheEntry(cacheDir, apiName, version string, allowExpired bool) (*cacheEntry, bool) {
-	if !validCacheAPIName(apiName) {
-		return nil, false
-	}
-	path := cacheFile(cacheDir, apiName)
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, false
-	}
-	var e cacheEntry
-	if err := cbor.Unmarshal(data, &e); err != nil {
+	e, err := decodeCacheEntry(cacheDir, apiName)
+	if err != nil || e == nil {
 		return nil, false
 	}
 	if e.Schema > currentCacheSchema {
@@ -140,7 +132,48 @@ func readCacheEntry(cacheDir, apiName, version string, allowExpired bool) (*cach
 		return nil, false // TTL expired
 	}
 	e.normalize()
-	return &e, true
+	return e, true
+}
+
+// maxCacheNestedLevels bounds CBOR nesting when decoding the spec cache. The
+// cache holds extracted operation schemas, and real OpenAPI documents nest
+// well past the CBOR library's default of 32 levels. Restish writes this file
+// itself, so the limit only needs to stop a corrupt file from exhausting the
+// stack.
+const maxCacheNestedLevels = 1024
+
+var cacheDecMode = func() cbor.DecMode {
+	dm, err := cbor.DecOptions{MaxNestedLevels: maxCacheNestedLevels}.DecMode()
+	if err != nil {
+		panic("spec cache: CBOR decode mode: " + err.Error())
+	}
+	return dm
+}()
+
+// decodeCacheEntry reads and decodes the cache file for apiName. It returns
+// (nil, nil) when there is no cache file, and an error when a file exists but
+// cannot be decoded.
+func decodeCacheEntry(cacheDir, apiName string) (*cacheEntry, error) {
+	if !validCacheAPIName(apiName) {
+		return nil, nil
+	}
+	data, err := os.ReadFile(cacheFile(cacheDir, apiName))
+	if err != nil {
+		return nil, nil
+	}
+	var e cacheEntry
+	if err := cacheDecMode.Unmarshal(data, &e); err != nil {
+		return nil, fmt.Errorf("spec cache: decode %s: %w", apiName, err)
+	}
+	return &e, nil
+}
+
+// CacheDecodeError reports why the cache file for apiName cannot be decoded.
+// It returns nil when the file is missing or decodes cleanly. Callers use it
+// to explain a fallback to generic requests instead of failing silently.
+func CacheDecodeError(cacheDir, apiName string) error {
+	_, err := decodeCacheEntry(cacheDir, apiName)
+	return err
 }
 
 // writeCache serialises entry to the CBOR cache file.
