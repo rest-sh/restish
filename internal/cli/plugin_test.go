@@ -72,24 +72,18 @@ var (
 	}
 )
 
-// TestMain owns cleanup for lazily built helper plugin binaries.
-func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "restish-cli-test-plugins-*")
-	if err == nil {
-		testPluginBuildDir = dir
-		testPluginManifestCachePath = filepath.Join(dir, "plugin-manifest.cbor")
+// init hands plugin setup to TestMain, which owns the temporary directory and
+// its cleanup. Helper plugin binaries are built into it lazily.
+func init() {
+	setupTestPlugins = func(dir string) {
+		if dir != "" {
+			testPluginBuildDir = dir
+			testPluginManifestCachePath = filepath.Join(dir, "plugin-manifest.cbor")
+		}
+		if shouldPrebuildTestPlugins() {
+			prebuildTestPlugins()
+		}
 	}
-
-	if shouldPrebuildTestPlugins() {
-		prebuildTestPlugins()
-	}
-
-	code := m.Run()
-
-	if testPluginBuildDir != "" {
-		_ = os.RemoveAll(testPluginBuildDir)
-	}
-	os.Exit(code)
 }
 
 func shouldPrebuildTestPlugins() bool {
@@ -264,10 +258,15 @@ func copyTestPlugin(t *testing.T, source, dest string) {
 	}
 }
 
-// testdataDir returns the directory containing testdata/ relative to this file.
+// cliPackageDir is the package source directory. go test starts each test
+// binary there; capturing it at init, before any test changes directory, keeps
+// fixture lookup working under -trimpath, where runtime.Caller no longer
+// reports a real path.
+var cliPackageDir, _ = os.Getwd()
+
+// testdataDir returns the directory containing testdata/.
 func testdataDir() string {
-	_, file, _, _ := runtime.Caller(0)
-	return filepath.Dir(file)
+	return cliPackageDir
 }
 
 // skipNoPlugin skips the test if the plugin binary wasn't compiled.

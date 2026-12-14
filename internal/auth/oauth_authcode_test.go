@@ -1452,6 +1452,7 @@ func TestDefaultOpenBrowserCommandUsesArgumentSeparator(t *testing.T) {
 }
 
 func TestDefaultOpenBrowserCommandWindowsUsesRundll32WithoutShell(t *testing.T) {
+	t.Setenv("BROWSER", "")
 	url := "https://example.com/authorize?client_id=abc&state=xyz&code_challenge=q"
 	cmd := defaultOpenBrowserCommandForGOOS("windows", url)
 	want := []string{"rundll32", "url.dll,FileProtocolHandler", url}
@@ -1461,6 +1462,7 @@ func TestDefaultOpenBrowserCommandWindowsUsesRundll32WithoutShell(t *testing.T) 
 }
 
 func TestDefaultOpenBrowserCommandLinuxUsesXDGOpenWithoutSeparator(t *testing.T) {
+	t.Setenv("BROWSER", "")
 	cmd := defaultOpenBrowserCommandForGOOS("linux", "https://example.com/callback?code=abc")
 	want := []string{"xdg-open", "https://example.com/callback?code=abc"}
 	if !reflect.DeepEqual(cmd.Args, want) {

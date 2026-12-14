@@ -461,7 +461,6 @@ func buildTLSSignerPlugin(t *testing.T) string {
 		}
 		cmd := exec.Command("go", "build", "-o", bin, "./testdata/tlssigner")
 		cmd.Dir = requestTestDir(t)
-		cmd.Env = append(os.Environ(), "GOCACHE=/tmp/restish-gocache")
 		if out, err := cmd.CombinedOutput(); err != nil {
 			tlsSignerBuildErr = fmt.Errorf("build tls signer plugin: %w\n%s", err, out)
 			return
@@ -477,10 +476,14 @@ func buildTLSSignerPlugin(t *testing.T) string {
 	return tlsSignerPluginBin
 }
 
+// requestPackageDir is the package source directory. go test starts each test
+// binary there; capturing it at init keeps fixture lookup working under
+// -trimpath, where runtime.Caller no longer reports a real path.
+var requestPackageDir, _ = os.Getwd()
+
 func requestTestDir(t *testing.T) string {
 	t.Helper()
-	_, file, _, _ := runtime.Caller(0)
-	return filepath.Dir(file)
+	return requestPackageDir
 }
 
 func tlsServer(t *testing.T, cert tls.Certificate, clientCAPool *x509.CertPool) *tlsServerHandle {

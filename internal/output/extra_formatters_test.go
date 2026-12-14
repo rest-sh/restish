@@ -29,6 +29,11 @@ var (
 	fmtPluginBuildErr  error
 )
 
+// outputPackageDir is the package source directory. go test starts each test
+// binary there; capturing it at init keeps fixture lookup working under
+// -trimpath, where runtime.Caller no longer reports a real path.
+var outputPackageDir, _ = os.Getwd()
+
 func buildFmtPlugin(t *testing.T) string {
 	t.Helper()
 	fmtPluginBuildOnce.Do(func() {
@@ -36,10 +41,8 @@ func buildFmtPlugin(t *testing.T) string {
 		if runtime.GOOS == "windows" {
 			bin += ".exe"
 		}
-		_, thisFile, _, _ := runtime.Caller(0)
-		dir := filepath.Dir(thisFile)
 		cmd := exec.Command("go", "build", "-o", bin, "./testdata/fmtplugin")
-		cmd.Dir = dir
+		cmd.Dir = outputPackageDir
 		if out, err := cmd.CombinedOutput(); err != nil {
 			fmtPluginBuildErr = fmt.Errorf("build fmt plugin: %w\n%s", err, out)
 			return
