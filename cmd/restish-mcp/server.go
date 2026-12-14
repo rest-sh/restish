@@ -309,9 +309,7 @@ func writeRPC(w io.Writer, resp rpcResponse) error {
 }
 
 func writeFrame(w io.Writer, payload []byte) error {
-	buf := make([]byte, 0, len(payload)+1)
-	buf = append(buf, payload...)
-	buf = append(buf, '\n')
-	_, err := w.Write(buf)
+	// One Write per message keeps frames from interleaving on a shared writer.
+	_, err := w.Write(append(payload, '\n'))
 	return err
 }
