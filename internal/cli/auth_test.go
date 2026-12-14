@@ -9,6 +9,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/rest-sh/restish/v2/internal/cli"
 )
 
 // TestBasicAuthHeader verifies that an http-basic profile sends the correct
@@ -532,5 +534,38 @@ func TestAPIAuthApproveRecordsExternalToolApproval(t *testing.T) {
 	_, err = run("", "api", "auth", "approve", "myapi", "--rsh-profile", "plain")
 	if err == nil || !strings.Contains(err.Error(), "no external-tool auth to approve") {
 		t.Fatalf("expected no external-tool error, got %v", err)
+	}
+}
+
+func TestPromotedAPIAuthApprove(t *testing.T) {
+	configPath := writeAPIConfig(t, `{
+		"apis": {
+			"myapi": {
+				"base_url": "https://api.example.com",
+				"profiles": {
+					"default": {"auth": {"type": "external-tool", "params": {"commandline": "true"}}}
+				}
+			}
+		}
+	}`)
+	run := func(args ...string) (string, error) {
+		t.Helper()
+		c, out, _ := newTestCLI(t)
+		c.SetCommandSurface(cli.CommandSurface{PromotedAPI: "myapi"})
+		useTransport(c, func(r *http.Request) (*http.Response, error) {
+			return jsonResponse(200, `{}`), nil
+		})
+		c.Hooks().ConfigPath = configPath
+		err := c.Run(append([]string{"restish"}, args...))
+		return out.String(), err
+	}
+
+	_, err := run("get", "myapi/items")
+	if err == nil || !strings.Contains(err.Error(), `"restish auth approve"`) {
+		t.Fatalf("expected promoted approve hint, got %v", err)
+	}
+	out, err := run("auth", "approve")
+	if err != nil || !strings.Contains(out, "Approved external auth tool for myapi/default (profile auth):\n  true\n") {
+		t.Fatalf("approve: err=%v out:\n%s", err, out)
 	}
 }

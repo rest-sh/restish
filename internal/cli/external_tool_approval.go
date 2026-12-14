@@ -45,6 +45,9 @@ func (c *CLI) ensureExternalToolApproved(ctx context.Context, apiName, profileNa
 
 func (c *CLI) externalToolApproveCommand(apiName, profileName string) string {
 	command := c.commandNameOrDefault() + " api auth approve " + apiName
+	if c.isPromotedAPI(apiName) {
+		command = c.commandNameOrDefault() + " auth approve"
+	}
 	if profileName != "" && profileName != "default" {
 		command += " --rsh-profile " + profileName
 	}
