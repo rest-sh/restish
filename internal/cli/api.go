@@ -16,6 +16,7 @@ import (
 
 	"github.com/rest-sh/restish/v2/auth"
 	"github.com/rest-sh/restish/v2/config"
+	authpkg "github.com/rest-sh/restish/v2/internal/auth"
 	"github.com/rest-sh/restish/v2/internal/cache"
 	internalconfig "github.com/rest-sh/restish/v2/internal/config"
 	"github.com/rest-sh/restish/v2/internal/output"
@@ -192,6 +193,10 @@ func (c *CLI) runAPIAuthLogout(cmd *cobra.Command, args []string) error {
 	if err := tc.Delete(key); err != nil {
 		return fmt.Errorf("auth logout: %w", err)
 	}
+	// Headers cached by external-tool cachettl live under the profile key.
+	if err := tc.DeletePrefix(key + authpkg.ExternalToolCacheInfix); err != nil {
+		return fmt.Errorf("auth logout: %w", err)
+	}
 	if prof := apiCfg.Profiles[profileName]; prof != nil {
 		resolved, err := c.resolveProfileAuth(apiName, profileName, prof)
 		if err != nil {
@@ -199,6 +204,9 @@ func (c *CLI) runAPIAuthLogout(cmd *cobra.Command, args []string) error {
 		}
 		if resolved.CacheKey != "" {
 			if err := tc.Delete(resolved.CacheKey); err != nil {
+				return fmt.Errorf("auth logout: %w", err)
+			}
+			if err := tc.DeletePrefix(resolved.CacheKey + authpkg.ExternalToolCacheInfix); err != nil {
 				return fmt.Errorf("auth logout: %w", err)
 			}
 		}

@@ -250,6 +250,11 @@ func externalToolCacheTTL(params map[string]string) (time.Duration, error) {
 	return ttl, nil
 }
 
+// ExternalToolCacheInfix separates a profile's token cache key from the
+// per-command, per-host suffix of its cachettl entries. Logout deletes every
+// entry under <profile key> + ExternalToolCacheInfix.
+const ExternalToolCacheInfix = ":external-tool:"
+
 // externalToolCacheKey identifies what a cached answer is valid for: the API profile, the
 // command line (changing it drops the cache) and the host (a tool may give other
 // credentials to another host).
@@ -259,7 +264,7 @@ func externalToolCacheKey(ac auth.AuthContext, req *http.Request) string {
 		base = ac.APIName + ":" + ac.ProfileName
 	}
 	sum := sha256.Sum256([]byte(ac.Params["commandline"] + "\n" + req.URL.Scheme + "://" + req.URL.Host))
-	return base + ":external-tool:" + hex.EncodeToString(sum[:8])
+	return base + ExternalToolCacheInfix + hex.EncodeToString(sum[:8])
 }
 
 // applyHeaders replaces each header of headers in the request.

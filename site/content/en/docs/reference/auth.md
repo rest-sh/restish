@@ -215,8 +215,12 @@ reuses them until the duration expires. Each restish run would otherwise start
 the helper again, which dominates the cost of short commands and scripts that
 call an API many times. A helper that rewrites the URI is never cached. When
 the API answers `401 Unauthorized`, Restish drops the cached headers, runs the
-helper again and retries the request once. Leave `cachettl` unset for helpers
-that sign each request.
+helper again and retries the request once. `restish api auth logout <api>`
+removes the cached headers for that profile.
+
+Do not set `cachettl` for helpers that sign each request or return single-use
+values: Restish would replay the first signature on every later request to
+that host until the duration expires.
 
 ```jsonc
 {
