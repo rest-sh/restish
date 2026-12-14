@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"mime"
 	"mime/multipart"
 	"net/textproto"
 	"net/url"
@@ -23,7 +24,10 @@ import (
 )
 
 // MultipartBody carries a structured multipart/form-data body plus optional
-// per-field Content-Type metadata from an OpenAPI encoding object.
+// per-field Content-Type metadata (OpenAPI encoding.contentType or equivalent).
+// File references may also set their part Content-Type with a curl-style
+// ";type=<media-type>" suffix ("@path;type=..."); an inline type overrides
+// ContentTypes for that field.
 type MultipartBody struct {
 	Value        any
 	ContentTypes map[string]string
@@ -502,17 +506,57 @@ func addMultipartParts(writer *multipart.Writer, prefix string, v any, opts mult
 		if prefix == "" {
 			return fmt.Errorf("multipart bodies must be an object")
 		}
-		if literal, ok := multipartEscapedAtLiteral(v); ok {
-			return writeMultipartField(writer, prefix, literal, opts.contentTypes[prefix])
+		value, inlineType := splitMultipartPartValue(v)
+		contentType := opts.contentTypes[prefix]
+		if inlineType != "" {
+			contentType = inlineType
 		}
-		if filePath, ok := multipartFilePath(v); ok {
-			return addMultipartFile(writer, prefix, filePath, opts.contentTypes[prefix])
-		} else if err := multipartFileReferenceError(v); err != nil {
+		if literal, ok := multipartEscapedAtLiteral(value); ok {
+			return writeMultipartField(writer, prefix, literal, contentType)
+		}
+		if filePath, ok := multipartFilePath(value); ok {
+			return addMultipartFile(writer, prefix, filePath, contentType)
+		} else if err := multipartFileReferenceError(value); err != nil {
 			return err
 		}
-		return writeMultipartField(writer, prefix, v, opts.contentTypes[prefix])
+		return writeMultipartField(writer, prefix, value, contentType)
 	}
 	return nil
+}
+
+// splitMultipartPartValue strips an optional curl-style ";type=<media-type>"
+// suffix from a multipart file reference ("@path;type=application/json") so
+// callers can set a file part's Content-Type without OpenAPI encoding
+// metadata. Only unescaped "@" file references take a suffix: text fields are
+// sent exactly as written, so a value that happens to contain ";type=" is
+// never rewritten. A suffix that is not a valid media type, or a reference
+// that already names an existing file, is left alone.
+func splitMultipartPartValue(v any) (any, string) {
+	s, ok := v.(string)
+	if !ok || !strings.HasPrefix(s, "@") || strings.HasPrefix(s, "@@") {
+		return v, ""
+	}
+	if _, isFile := multipartFilePath(s); isFile {
+		return v, ""
+	}
+	value, contentType := splitMultipartContentType(s)
+	if contentType == "" {
+		return v, ""
+	}
+	return value, contentType
+}
+
+func splitMultipartContentType(s string) (value, contentType string) {
+	const marker = ";type="
+	idx := strings.LastIndex(strings.ToLower(s), marker)
+	if idx < 0 {
+		return s, ""
+	}
+	contentType = strings.TrimSpace(s[idx+len(marker):])
+	if mediaType, _, err := mime.ParseMediaType(contentType); err != nil || !strings.Contains(mediaType, "/") {
+		return s, ""
+	}
+	return s[:idx], contentType
 }
 
 func writeMultipartField(writer *multipart.Writer, fieldName string, value any, contentType string) error {

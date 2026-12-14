@@ -271,11 +271,62 @@ func TestGeneratedAPINames_HelpAndCompletionLoadAll(t *testing.T) {
 	for _, args := range [][]string{
 		{"restish", "--help"},
 		{"restish", "help", "aaa"},
-		{"restish", "__complete", ""},
+		{"restish", "__complete", "get", ""},
 	} {
 		got := c.generatedAPINames(args, cfg)
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("%v: got %v, want %v", args, got, want)
+		}
+	}
+}
+
+func TestGeneratedAPINames_CompletionLoadsOnlyMatchingAPIs(t *testing.T) {
+	cfg := &config.Config{
+		APIs: map[string]*config.APIConfig{
+			"aaa":     {BaseURL: "https://a.example.com"},
+			"aaa-ext": {BaseURL: "https://ae.example.com"},
+			"bbb":     {BaseURL: "https://b.example.com"},
+		},
+	}
+	c := &CLI{}
+	all := []string{"aaa", "aaa-ext", "bbb"}
+
+	for _, tc := range []struct {
+		args []string
+		want []string
+	}{
+		// operations of one API: that API (and the APIs it prefixes)
+		{[]string{"restish", "__complete", "aaa", ""}, []string{"aaa", "aaa-ext"}},
+		{[]string{"restish", "__completeNoDesc", "bbb", "list-"}, []string{"bbb"}},
+		{[]string{"restish", "__complete", "-p", "prod", "bbb", ""}, []string{"bbb"}},
+		{[]string{"restish", "__complete", "zzz", ""}, []string{}},
+		// built-in commands: unchanged, everything. Completing the root word
+		// itself loads no spec; see TestGeneratedAPINames_RootCompletionLoadsNoSpec.
+		{[]string{"restish", "__complete", "get", ""}, all},
+	} {
+		got := c.generatedAPINames(tc.args, cfg)
+		if !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%v: got %v, want %v", tc.args, got, tc.want)
+		}
+	}
+}
+
+func TestGeneratedAPINames_RootCompletionLoadsNoSpec(t *testing.T) {
+	cfg := &config.Config{
+		APIs: map[string]*config.APIConfig{
+			"aaa": {BaseURL: "https://a.example.com"},
+			"bbb": {BaseURL: "https://b.example.com"},
+		},
+	}
+	c := &CLI{}
+	for _, args := range [][]string{
+		{"restish", "__complete", ""},
+		{"restish", "__complete", "aa"},
+		{"restish", "__completeNoDesc", ""},
+		{"restish", "__complete", "-p", "prod", ""},
+	} {
+		if got := c.generatedAPINames(args, cfg); len(got) != 0 {
+			t.Errorf("%v: got %v, want no API", args, got)
 		}
 	}
 }

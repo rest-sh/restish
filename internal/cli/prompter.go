@@ -49,16 +49,21 @@ func (c *CLI) Secret(ctx context.Context, label string) (string, error) {
 	return readPromptValue(label, src, c.Stderr, true)
 }
 
-// Confirm implements Prompter by reading a yes/no confirmation.
+// Confirm reads a yes/no confirmation whose default answer is no. Use it for
+// trust and approval prompts, and label them "[y/N]".
 //
 // Rules:
 //   - "y" or "yes" (case-insensitive) → true
-//   - "n", "no", or any other non-empty input → false
-//   - Empty input (Enter) → true only when stdin is an interactive TTY
-//   - EOF → false (safe default for piped/scripted invocations)
+//   - Anything else, including empty input (Enter) and EOF → false
+//
+// Prompts whose safe default is yes ("[Y/n]") use confirmDefault instead.
 func (c *CLI) Confirm(ctx context.Context, label string) (bool, error) {
-	return c.confirmDefault(ctx, label, true)
+	return c.confirmDefault(ctx, label, false)
 }
+
+// promptIsTerminal reports whether a prompt source is an interactive terminal.
+// It is a variable so tests can exercise the Enter-at-a-terminal path.
+var promptIsTerminal = output.IsTerminalReader
 
 func (c *CLI) confirm(ctx context.Context) (bool, error) {
 	return c.confirmDefault(ctx, "", false)
@@ -84,7 +89,7 @@ func (c *CLI) confirmDefault(ctx context.Context, label string, defaultYes bool)
 	}
 	answer := strings.TrimSpace(strings.ToLower(line))
 	if answer == "" {
-		if output.IsTerminalReader(src) {
+		if promptIsTerminal(src) {
 			return defaultYes, nil
 		}
 		return false, nil

@@ -145,11 +145,12 @@ Config is the top-level configuration for Restish, loaded from restish.json.
 | JSON field | Go field | Type | Required | Description |
 | --- | --- | --- | --- | --- |
 | `apis` | `APIs` | `map[string]*APIConfig` | no | APIs is a map of short API name to per-API configuration. |
+| `openapi_extension_aliases` | `OpenAPIExtensionAliases` | `map[string]string` | no | OpenAPIExtensionAliases maps canonical Restish x-cli extension names to alternate names used by OpenAPI documents. API-level aliases override it. |
 | `auth_profiles` | `AuthProfiles` | `map[string]*AuthConfig` | no | AuthProfiles holds named auth configurations that API profiles can reference with auth_ref. |
 | `cache` | `Cache` | `CacheConfig` | no | Cache holds global cache settings. |
 | `theme` | `Theme` | `map[string]string` | no | Theme customizes syntax highlighting for readable terminal output. Keys are Chroma token names or Restish theme aliases; values are Chroma style descriptors such as "#afd787" or "bold #ff5f87". |
 | `theme_source` | `ThemeSource` | `string` | no | ThemeSource records the source URL last used by `config theme set`. |
-| `plugins` | `Plugins` | `map[string]json.RawMessage` | no | Plugins holds per-plugin configuration keyed by plugin name (without the "restish-" prefix). Each value is stored as raw JSON so that restish itself does not need to know the shape of each plugin's config. Plugins can read their config via the "config-read" message. Example restish.json entry: "plugins": { "bulk": { "concurrency": 4, "retry": true } } |
+| `plugins` | `Plugins` | `map[string]json.RawMessage` | no | Plugins holds per-plugin configuration keyed by plugin name (without the "restish-" prefix). Each value is stored as raw JSON so that restish itself does not need to know the shape of each plugin's config. Command plugins can read their config via the "config-read" message. Formatter plugins receive the UTF-8 JSON bytes as a CBOR byte string in the formatter "start" message. Example restish.json entry: "plugins": { "bulk": { "concurrency": 4, "retry": true } } |
 
 ### `APIConfig`
 
@@ -163,6 +164,7 @@ APIConfig holds per-API configuration.
 | `spec_files` | `SpecFiles` | `[]string` | no | SpecFiles is an ordered list of local file paths or URLs to load the API spec from. Multiple files are deep-merged in order (later entries win on conflict). When set, network spec discovery is skipped entirely. |
 | `operation_base` | `OperationBase` | `string` | no | OperationBase, when set, is an absolute path resolved against base_url for paths generated from OpenAPI operations. Useful when operation paths should escape or replace a sub-path in base_url. |
 | `command_layout` | `CommandLayout` | `string` | no | CommandLayout controls how generated operations are arranged under the API command. Empty or "flat" keeps one flat command namespace; "tags" groups operations under first-tag subcommands. |
+| `openapi_extension_aliases` | `OpenAPIExtensionAliases` | `map[string]string` | no | OpenAPIExtensionAliases overrides global extension aliases for this API. |
 | `server_variables` | `ServerVariables` | `map[string]string` | no | ServerVariables supplies explicit values for OpenAPI server URL variables. Values are used for generated operation path resolution; enum values from remote specs are never expanded eagerly. |
 | `url_overrides` | `URLOverrides` | `map[string]string` | no | URLOverrides rewrites resolved request URL prefixes before execution. It is useful when an OpenAPI document names canonical servers but this profile should route requests to staging, local, or test endpoints. |
 | `allowed_operation_origins` | `AllowedOperationOrigins` | `[]string` | no | AllowedOperationOrigins permits generated commands to use operation- or path-level OpenAPI servers on origins outside base_url. |
@@ -305,8 +307,9 @@ does not fetch from the network.
 
 The `plugins` object stores plugin-specific config keyed by plugin name
 without the `restish-` prefix. Restish preserves each value as raw JSON and
-plugins can read it with the `config-read` plugin message. Users normally
-manage plugin installation separately with:
+command plugins can read it with the `config-read` plugin message. Formatter
+plugins receive the UTF-8 JSON bytes in the formatter `start` message. Users
+normally manage plugin installation separately with:
 
 ```bash
 restish plugin list
