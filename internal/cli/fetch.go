@@ -37,29 +37,29 @@ func (c *CLI) FetchResponse(ctx context.Context, method, rawURL, profileName str
 // FetchResponseWithOptions executes one request using caller-owned context and
 // explicit authentication options. It does not run commands, paginate, filter,
 // stream, or write the response to CLI output.
-func (client *CLI) FetchResponseWithOptions(ctx context.Context, method, rawURL string, options FetchOptions) (*output.Response, error) {
+func (c *CLI) FetchResponseWithOptions(ctx context.Context, method, rawURL string, options FetchOptions) (*output.Response, error) {
 	if options.ProfileName == "" {
 		options.ProfileName = "default"
 	}
 	opts := request.Options{
-		AcceptHeader:         client.content.AcceptHeader(),
-		AcceptEncodingHeader: client.content.AcceptEncodingHeader(),
+		AcceptHeader:         c.content.AcceptHeader(),
+		AcceptEncodingHeader: c.content.AcceptEncodingHeader(),
 		UserAgent:            "restish/" + Version,
-		Transport:            client.baseHTTPTransport(),
+		Transport:            c.baseHTTPTransport(),
 	}
 	if len(options.Headers) > 0 {
 		opts.Headers = options.Headers
 	}
 
-	prepared, err := client.prepareRequest(ctx, method, rawURL, options.ProfileName, opts, nil, nil, false, authHandlerOptions{NoBrowser: options.NoBrowser}, nil, false, "")
+	prepared, err := c.prepareRequest(ctx, method, rawURL, options.ProfileName, opts, nil, nil, false, authHandlerOptions{NoBrowser: options.NoBrowser}, nil, false, "")
 	if err != nil {
 		return nil, err
 	}
-	defer client.closePreparedTransport(prepared)
+	defer c.closePreparedTransport(prepared)
 
-	httpResp, err := client.sendPreparedRequest(ctx, method, prepared)
+	httpResp, err := c.sendPreparedRequest(ctx, method, prepared)
 	if err != nil {
 		return nil, err
 	}
-	return client.normalizeHTTPResponse(httpResp, output.DefaultMaxBodyBytes)
+	return c.normalizeHTTPResponse(httpResp, output.DefaultMaxBodyBytes)
 }
