@@ -460,3 +460,77 @@ func TestExternalToolAuthRejectsUnapprovedCommand(t *testing.T) {
 		t.Fatalf("expected approval error, got %v", err)
 	}
 }
+
+func TestAPIAuthApproveRecordsExternalToolApproval(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell command test not supported on Windows")
+	}
+	const commandLine = `echo '{"headers":{"Authorization":["Bearer tool-token"]}}'`
+	configPath := writeAPIConfig(t, fmt.Sprintf(`{
+		"apis": {
+			"myapi": {
+				"base_url": "https://api.example.com",
+				"profiles": {
+					"default": {
+						"auth": {"type": "external-tool", "params": {"commandline": %q}},
+						"credentials": {
+							"Partner": {"auth": {"type": "external-tool", "params": {"commandline": "true"}}},
+							"Key": {"auth": {"type": "http-basic", "params": {"username": "u", "password": "p"}}}
+						}
+					},
+					"plain": {}
+				}
+			}
+		}
+	}`, commandLine))
+	run := func(stdin string, args ...string) (string, error) {
+		t.Helper()
+		c, out, _ := newTestCLI(t)
+		useTransport(c, func(r *http.Request) (*http.Response, error) {
+			if got := r.Header.Get("Authorization"); got != "Bearer tool-token" {
+				t.Errorf("Authorization = %q", got)
+			}
+			return jsonResponse(200, `{}`), nil
+		})
+		c.Hooks().ConfigPath = configPath
+		c.Hooks().PassReader = strings.NewReader(stdin)
+		err := c.Run(append([]string{"restish"}, args...))
+		return out.String(), err
+	}
+
+	// Declining the prompt points at the non-interactive approval command.
+	_, err := run("", "get", "myapi/items")
+	if err == nil || !strings.Contains(err.Error(), `"restish api auth approve myapi"`) {
+		t.Fatalf("expected approve hint, got %v", err)
+	}
+
+	out, err := run("", "api", "auth", "approve", "myapi")
+	if err != nil {
+		t.Fatalf("approve: %v", err)
+	}
+	for _, want := range []string{
+		"Approved external auth tool for myapi/default (profile auth):\n  " + commandLine + "\nCommand SHA-256: sha256:",
+		"Approved external auth tool for myapi/default (credential Partner):\n  true\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("expected %q in output, got:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "credential Key") {
+		t.Fatalf("non external-tool credential listed:\n%s", out)
+	}
+
+	// The approved command now runs with no prompt answer available.
+	if _, err := run("", "get", "myapi/items"); err != nil {
+		t.Fatalf("request after approve: %v", err)
+	}
+	out, err = run("", "api", "auth", "approve", "myapi")
+	if err != nil || strings.Count(out, "Already approved external auth tool") != 2 {
+		t.Fatalf("expected idempotent approve, err=%v out:\n%s", err, out)
+	}
+
+	_, err = run("", "api", "auth", "approve", "myapi", "--rsh-profile", "plain")
+	if err == nil || !strings.Contains(err.Error(), "no external-tool auth to approve") {
+		t.Fatalf("expected no external-tool error, got %v", err)
+	}
+}

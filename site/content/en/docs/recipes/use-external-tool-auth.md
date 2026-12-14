@@ -32,8 +32,21 @@ Config shape:
 }
 ```
 
-Restish approves external tools by command hash. If the helper changes, you
-must approve it again.
+Restish asks before it first runs an external tool and remembers the approval
+by the SHA-256 of the command line. If the command line changes, you must
+approve it again.
+
+The prompt needs a terminal. For scripts, CI, and agents, review the command
+and approve it ahead of time:
+
+```bash
+restish api auth approve myapi
+```
+
+This prints each external-tool command of the profile with its hash and
+records the approval without running the command. Add `--rsh-profile <name>`
+for a non-default profile. Approvals are stored in
+`external-tool-approvals.json` next to the Restish config file.
 
 Set `omitbody=true` for helpers that may see binary request bodies. The
 external-tool auth wire format is compatible with Restish v1 and sends `body`

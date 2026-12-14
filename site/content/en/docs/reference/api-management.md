@@ -273,6 +273,8 @@ Subcommands:
 
 **`restish api auth add`**: Add an empty credential binding to an API profile
 
+**`restish api auth approve`**: Approve the external auth tool commands of an API profile
+
 **`restish api auth get`**: Print curl-friendly auth material for an API profile
 
 **`restish api auth inspect`**: Inspect the auth material applied for an API profile

@@ -13,6 +13,7 @@ import (
 
 	"github.com/rest-sh/restish/v2/config"
 	"github.com/rest-sh/restish/v2/internal/fileutil"
+	"github.com/spf13/cobra"
 )
 
 type externalToolApprovals struct {
@@ -36,10 +37,99 @@ func (c *CLI) ensureExternalToolApproved(ctx context.Context, apiName, profileNa
 		return err
 	}
 	if !ok {
-		return fmt.Errorf("external-tool auth command was not approved")
+		return fmt.Errorf("external-tool auth command was not approved; review it and run %q to approve it without a prompt", c.externalToolApproveCommand(apiName, profileName))
 	}
 	approvals[hash] = true
 	return c.saveExternalToolApprovals(approvals)
+}
+
+func (c *CLI) externalToolApproveCommand(apiName, profileName string) string {
+	command := c.commandNameOrDefault() + " api auth approve " + apiName
+	if profileName != "" && profileName != "default" {
+		command += " --rsh-profile " + profileName
+	}
+	return command
+}
+
+// externalToolAuthTarget is one external-tool auth config of an API profile.
+type externalToolAuthTarget struct {
+	label       string
+	commandLine string
+}
+
+// externalToolAuthTargets lists the external-tool commands a profile can run:
+// its profile-level auth first, then credential bindings in ID order.
+func (c *CLI) externalToolAuthTargets(apiName, profileName string, prof *config.ProfileConfig) ([]externalToolAuthTarget, error) {
+	var targets []externalToolAuthTarget
+	add := func(label string, resolved resolvedAuthConfig) error {
+		if resolved.Config == nil || resolved.Config.Type != "external-tool" {
+			return nil
+		}
+		commandLine, err := c.resolveAuthParam(resolved.Config.Params["commandline"])
+		if err != nil {
+			return fmt.Errorf("auth param %q: %w", "commandline", err)
+		}
+		if commandLine != "" {
+			targets = append(targets, externalToolAuthTarget{label: label, commandLine: commandLine})
+		}
+		return nil
+	}
+	resolved, err := c.resolveProfileAuth(apiName, profileName, prof)
+	if err != nil {
+		return nil, err
+	}
+	if err := add("profile auth", resolved); err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(prof.Credentials))
+	for id := range prof.Credentials {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		resolved, err := c.resolveCredentialAuth(apiName, profileName, id, prof.Credentials[id])
+		if err != nil {
+			return nil, err
+		}
+		if err := add("credential "+id, resolved); err != nil {
+			return nil, err
+		}
+	}
+	return targets, nil
+}
+
+func (c *CLI) runAPIAuthApprove(cmd *cobra.Command, args []string) error {
+	apiName := args[0]
+	profileName := c.profileFromCmd(cmd)
+	_, prof, err := c.apiProfileForAuth(apiName, profileName, false)
+	if err != nil {
+		return err
+	}
+	targets, err := c.externalToolAuthTargets(apiName, profileName, prof)
+	if err != nil {
+		return err
+	}
+	if len(targets) == 0 {
+		return fmt.Errorf("profile %q of API %q has no external-tool auth to approve", profileName, apiName)
+	}
+	for _, target := range targets {
+		hash := externalToolCommandHash(target.commandLine)
+		approvals, approved, err := c.loadExternalToolApprovals(hash)
+		if err != nil {
+			return err
+		}
+		status := "Approved"
+		if approved {
+			status = "Already approved"
+		} else {
+			approvals[hash] = true
+			if err := c.saveExternalToolApprovals(approvals); err != nil {
+				return err
+			}
+		}
+		fmt.Fprintf(c.Stdout, "%s external auth tool for %s/%s (%s):\n  %s\nCommand SHA-256: %s\n", status, apiName, profileName, target.label, target.commandLine, hash)
+	}
+	return nil
 }
 
 func externalToolCommandHash(commandLine string) string {

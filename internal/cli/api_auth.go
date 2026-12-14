@@ -45,6 +45,15 @@ func (c *CLI) newAPIAuthCommand() *cobra.Command {
 		Args:    usageExactArgs(2),
 		RunE:    c.runAPIAuthRemove,
 	})
+	cmd.AddCommand(&cobra.Command{
+		Use:   "approve <api>",
+		Short: "Approve the external auth tool commands of an API profile",
+		Long:  apiAuthApproveLong,
+		Example: fmt.Sprintf(`  %s api auth approve demo
+  %s api auth approve demo --rsh-profile staging`, c.commandNameOrDefault(), c.commandNameOrDefault()),
+		Args: usageExactArgs(1),
+		RunE: c.runAPIAuthApprove,
+	})
 	logoutCmd := &cobra.Command{
 		Use:   "logout [api]",
 		Short: "Delete cached API auth tokens",
