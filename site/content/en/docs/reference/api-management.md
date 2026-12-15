@@ -48,7 +48,7 @@ Subcommands:
 
 **`restish api set`**: Patch API config using shorthand syntax
 
-**`restish api sync`**: Force re-fetch of the cached OpenAPI spec for one or more named APIs
+**`restish api sync`**: Force re-fetch of the cached OpenAPI spec for named APIs or all of them
 
 
 ### `restish api connect`
@@ -117,18 +117,20 @@ Accept safe api connect prompts without asking
 
 ### `restish api sync`
 
-Force re-fetch of the cached OpenAPI spec for one or more named APIs
+Force re-fetch of the cached OpenAPI spec for named APIs or all of them
 
-Force re-fetch of the cached OpenAPI spec for a named API.
+Force re-fetch of the cached OpenAPI spec for one or more named APIs, or for every configured API with `--all`.
 
 Use this after the API publishes new operations, updates parameter schemas, moves the discovered spec URL, or adds operation servers that generated commands should know about. Sync refreshes spec-derived API metadata, but preserves local profiles because they may contain credentials.
+
+Use `--all` to refresh every API shown by `api list`, including APIs from a trusted project config. Sync continues past an API that fails and reports every failure at the end, so one unreachable API does not block the others.
 
 By default, sync follows the same-origin spec source already recorded for the API. Use `--allow-cross-origin-spec` only when you trust a `Link` header or saved spec source that points to an OpenAPI document on another host. Private, loopback, link-local, and unspecified follow targets are still rejected unless the original API is already private/local. Use `api set` to update `spec_url`, or reconnect with `--spec`, when you need to name a private spec URL directly.
 
 Usage:
 
 ```text
-restish api sync <name> [name...] [flags]
+restish api sync (<name> [name...] | --all) [flags]
 ```
 
 Examples:
@@ -138,9 +140,16 @@ Examples:
   restish api sync demo --yes
   restish api sync demo --allow-cross-origin-spec
   restish api sync api-one api-two api-three
+  restish api sync --all
 ```
 
 Flags:
+
+**`--all`**
+
+Type: `bool`; default: `false`
+
+Sync every configured API instead of naming them
 
 **`--allow-cross-origin-spec`**
 

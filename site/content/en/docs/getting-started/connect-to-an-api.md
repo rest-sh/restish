@@ -72,7 +72,8 @@ restish api sync example
 ```
 
 Use `api sync` after the server publishes new operations or changes generated
-command metadata.
+command metadata. Run `restish api sync --all` to refresh every registered API
+in one call.
 
 ## Operation Base
 
