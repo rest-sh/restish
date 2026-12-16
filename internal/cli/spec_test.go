@@ -1,11 +1,13 @@
 package cli_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -313,6 +315,72 @@ func TestAPISync(t *testing.T) {
 	}
 	if hits.Load() <= firstHits {
 		t.Errorf("expected second api sync to hit server again; hits before=%d after=%d", firstHits, hits.Load())
+	}
+}
+
+// deeplyNestedOpenAPI returns a spec whose request schema nests objects depth
+// levels deep, past the CBOR library's default decode limit of 32.
+func deeplyNestedOpenAPI(depth int) string {
+	schema := `{"type":"string"}`
+	for i := 0; i < depth; i++ {
+		schema = `{"type":"object","properties":{"child":` + schema + `}}`
+	}
+	return `{"openapi":"3.1.0","info":{"title":"Deep","version":"1.0.0"},"paths":{"/items":{"post":{"operationId":"create-item","requestBody":{"content":{"application/json":{"schema":` + schema + `}}},"responses":{"204":{"description":"OK"}}}}}}`
+}
+
+// TestAPISyncDeeplyNestedSchemaGeneratesCommands is a regression test for a
+// synced spec being silently ignored when a schema nested past 32 levels.
+func TestAPISyncDeeplyNestedSchemaGeneratesCommands(t *testing.T) {
+	c := newSpecTestCLI(t, "myapi", "https://api.example.com")
+	useTransport(c, func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/openapi.json" {
+			return jsonResponse(200, deeplyNestedOpenAPI(40)), nil
+		}
+		return jsonResponse(404, `{}`), nil
+	})
+	if err := runCLI(c, "restish", "api", "sync", "myapi"); err != nil {
+		t.Fatalf("api sync failed: %v", err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	c.Stdout, c.Stderr = &stdout, &stderr
+	if err := runCLI(c, "restish", "myapi", "--help"); err != nil {
+		t.Fatalf("help failed: %v", err)
+	}
+	if !strings.Contains(stdout.String(), "create-item") {
+		t.Fatalf("expected generated create-item command in help, got:\n%s", stdout.String())
+	}
+	if strings.Contains(stderr.String(), "spec cache") {
+		t.Fatalf("unexpected spec cache warning: %s", stderr.String())
+	}
+}
+
+// TestUnreadableSpecCacheWarns verifies a corrupt cache file is reported
+// instead of silently falling back to generic requests.
+func TestUnreadableSpecCacheWarns(t *testing.T) {
+	tests := map[string]func(path string) error{
+		"undecodable": func(path string) error { return os.WriteFile(path, []byte("not cbor"), 0o600) },
+		// A directory stands in for any read failure other than a missing
+		// file; unlike a mode 000 file it also fails for root and on Windows.
+		"unreadable": func(path string) error { return os.Mkdir(path, 0o700) },
+	}
+	for name, breakCache := range tests {
+		t.Run(name, func(t *testing.T) {
+			c := newSpecTestCLI(t, "myapi", "https://api.example.com")
+			if err := breakCache(filepath.Join(c.Hooks().SpecCachePath, "myapi.cbor")); err != nil {
+				t.Fatal(err)
+			}
+			var stdout, stderr bytes.Buffer
+			c.Stdout, c.Stderr = &stdout, &stderr
+			if err := runCLI(c, "restish", "myapi", "--help"); err != nil {
+				t.Fatalf("help failed: %v", err)
+			}
+			for _, want := range []string{"unreadable spec cache", "restish api sync myapi"} {
+				if !strings.Contains(stderr.String(), want) {
+					t.Fatalf("expected %q in warning, got: %q", want, stderr.String())
+				}
+			}
+		})
 	}
 }
 

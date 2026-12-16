@@ -46,6 +46,9 @@ const apiAuthLong = "Manage auth material for a registered API profile.\n\n" +
 const apiAuthAddLong = "Add or initialize a credential binding for an API profile.\n\n" +
 	"Use this after `api auth inspect` reports a missing credential ID. When cached OpenAPI auth metadata is available, Restish can prefill auth settings and prompt for the parameters needed by that credential."
 
+const apiAuthApproveLong = "Approve the external-tool auth commands configured for an API profile without an interactive prompt.\n\n" +
+	"Restish asks before it first runs an `external-tool` auth command, which fails when there is no terminal to answer. Run this once as a setup step for scripts, CI, and agents. It prints each command and its SHA-256 so the approval can be reviewed, and records the approval in `external-tool-approvals.json` next to the config file. It does not run the command. Only literal command lines can be approved this way: a `commandline` that comes from an `env:` or `command:` source is rejected, because resolving it would print an environment value or run a command. A changed command line needs a new approval."
+
 const apiAuthRemoveLong = "Remove one credential binding from an API profile.\n\n" +
 	"This edits local Restish config only. It does not revoke remote tokens or delete cached OAuth tokens; run `api auth logout` when cached tokens should be cleared too."
 

@@ -96,7 +96,12 @@ dangerous behavior could happen later as a side effect of config or remote
 metadata, especially when it executes local code or sends credentials. For
 example, plugin install treats the source argument as the trust decision, while
 external auth commands keep a one-time approval because they can run during
-ordinary requests after config is loaded.
+ordinary requests after config is loaded. That approval can also be given
+without a prompt by `api auth approve <api>`, which prints the command and its
+hash: naming the API in an explicit command is the trust decision, in the same
+way the plugin source argument is. There is deliberately no `--yes` flag on
+ordinary requests, which would let a script approve whatever the config
+happens to contain at the time.
 
 ### No Silent Downgrade
 

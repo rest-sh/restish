@@ -479,6 +479,16 @@ func (c *CLI) newPromotedAPIAuthCommand(apiName string) *cobra.Command {
 	}
 	cmd.AddCommand(inspectCmd)
 
+	cmd.AddCommand(&cobra.Command{
+		Use:   "approve",
+		Short: "Approve the external auth tool commands of the API profile",
+		Long:  apiAuthApproveLong,
+		Args:  usageNoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return c.runAPIAuthApprove(cmd, []string{apiName})
+		},
+	})
+
 	logoutCmd := &cobra.Command{
 		Use:   "logout",
 		Short: "Delete cached API auth tokens",

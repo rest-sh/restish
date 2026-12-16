@@ -35,23 +35,20 @@ func TestExplicitConfigSidecarAndCachePaths(t *testing.T) {
 	}
 }
 
-func TestSaveExternalToolApprovalsConcurrentLeavesValidFile(t *testing.T) {
+func TestRecordExternalToolApprovalsKeepsConcurrentApprovals(t *testing.T) {
 	cfgPath := filepath.Join(t.TempDir(), "restish.json")
 	c := &CLI{hooks: testHooks{ConfigPath: cfgPath}}
 
+	hashes := []string{"sha256:a", "sha256:b", "sha256:c", "sha256:d", "sha256:e", "sha256:f", "sha256:g", "sha256:h"}
 	var wg sync.WaitGroup
-	for _, approvals := range []map[string]bool{
-		{"sha256:a": true},
-		{"sha256:b": true},
-		{"sha256:c": true},
-	} {
+	for _, hash := range hashes {
 		wg.Add(1)
-		go func(approvals map[string]bool) {
+		go func(hash string) {
 			defer wg.Done()
-			if err := c.saveExternalToolApprovals(approvals); err != nil {
-				t.Errorf("saveExternalToolApprovals: %v", err)
+			if err := c.recordExternalToolApprovals(hash); err != nil {
+				t.Errorf("recordExternalToolApprovals: %v", err)
 			}
-		}(approvals)
+		}(hash)
 	}
 	wg.Wait()
 
@@ -63,8 +60,8 @@ func TestSaveExternalToolApprovalsConcurrentLeavesValidFile(t *testing.T) {
 	if err := json.Unmarshal(data, &stored); err != nil {
 		t.Fatalf("approvals file is not valid JSON: %v\n%s", err, data)
 	}
-	if len(stored.Approved) != 1 {
-		t.Fatalf("expected one complete approval set from final writer, got %#v", stored.Approved)
+	if !reflect.DeepEqual(stored.Approved, hashes) {
+		t.Fatalf("concurrent approvals lost: got %#v, want %#v", stored.Approved, hashes)
 	}
 	matches, err := filepath.Glob(c.externalToolApprovalsPath() + ".*.tmp")
 	if err != nil {
@@ -72,6 +69,34 @@ func TestSaveExternalToolApprovalsConcurrentLeavesValidFile(t *testing.T) {
 	}
 	if len(matches) != 0 {
 		t.Fatalf("expected temp files to be cleaned up, got %v", matches)
+	}
+}
+
+func TestExternalToolApproveCommandFollowsCommandSurface(t *testing.T) {
+	tests := []struct {
+		name    string
+		surface CommandSurface
+		api     string
+		profile string
+		want    string
+	}{
+		{name: "default surface", api: "demo", profile: "default", want: "restish api auth approve demo"},
+		{name: "profile", api: "demo", profile: "stage one", want: "restish api auth approve demo --rsh-profile 'stage one'"},
+		{name: "promoted", surface: CommandSurface{PromotedAPI: "demo"}, api: "demo", want: "restish auth approve"},
+		{name: "namespace", surface: CommandSurface{PromotedAPI: "demo", SupportCommandNamespace: "cli"}, api: "demo", profile: "stage", want: "restish cli auth approve --rsh-profile stage"},
+		{name: "hidden support commands", surface: CommandSurface{PromotedAPI: "demo", HideSupportCommands: true}, api: "demo", want: ""},
+		{name: "other API on promoted surface", surface: CommandSurface{PromotedAPI: "demo"}, api: "other", want: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := New()
+			if tt.surface.PromotedAPI != "" {
+				c.SetCommandSurface(tt.surface)
+			}
+			if got := c.externalToolApproveCommand(tt.api, tt.profile); got != tt.want {
+				t.Fatalf("externalToolApproveCommand() = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 
