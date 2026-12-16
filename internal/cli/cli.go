@@ -104,23 +104,26 @@ type CLI struct {
 	// a custom instance.
 	Paths *config.Paths
 
-	cfg                     *config.Config
-	defaultConfig           *config.Config
-	commandName             string
-	commandShort            string
-	commandLong             string
-	commandVersion          string
-	content                 *content.Registry
-	loaders                 []spec.Loader
-	linkParsers             []hypermedia.Parser
-	formatters              map[string]output.Formatter
-	plugins                 []internalplugin.Plugin
-	pluginsByHook           map[string][]internalplugin.Plugin
-	pluginCommandNames      map[string]string
-	authPluginsByAPI        map[string][]internalplugin.Plugin
-	globalAuthPlugins       []internalplugin.Plugin
-	customAuthHandlers      map[string]auth.Handler
-	explicitConfigFile      bool
+	cfg                *config.Config
+	defaultConfig      *config.Config
+	commandName        string
+	commandShort       string
+	commandLong        string
+	commandVersion     string
+	content            *content.Registry
+	loaders            []spec.Loader
+	linkParsers        []hypermedia.Parser
+	formatters         map[string]output.Formatter
+	plugins            []internalplugin.Plugin
+	pluginsByHook      map[string][]internalplugin.Plugin
+	pluginCommandNames map[string]string
+	authPluginsByAPI   map[string][]internalplugin.Plugin
+	globalAuthPlugins  []internalplugin.Plugin
+	customAuthHandlers map[string]auth.Handler
+	explicitConfigFile bool
+	// explicitConfigFlag is the --rsh-config value of the current invocation,
+	// kept so hints can name a command that reads the same config.
+	explicitConfigFlag      string
 	createExplicitConfig    bool
 	retryUnsafeWarned       bool
 	signalHandling          bool
@@ -574,8 +577,10 @@ func (c *CLI) Run(args []string) error {
 		c.projectConfig = nil
 	}()
 
+	c.explicitConfigFlag = ""
 	if c.hooks.ConfigPath == "" {
 		if argScan.ExplicitConfigPath {
+			c.explicitConfigFlag = argScan.ConfigPath
 			c.Paths = config.NewPathsWithConfigFile(argScan.ConfigPath)
 			c.explicitConfigFile = true
 			c.createExplicitConfig = canCreateExplicitConfig(argScan)

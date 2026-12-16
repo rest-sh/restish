@@ -1444,6 +1444,7 @@ func TestDefaultOpenBrowserCommandUsesArgumentSeparator(t *testing.T) {
 		// URLs always start with https://, so this is safe in practice.
 		t.Skip("only the darwin opener accepts --")
 	}
+	t.Setenv("BROWSER", "")
 	cmd := defaultOpenBrowserCommand("-https://example.com")
 	args := strings.Join(cmd.Args, "\x00")
 	if !strings.Contains(args, "\x00--\x00-https://example.com") {

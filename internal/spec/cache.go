@@ -152,14 +152,17 @@ var cacheDecMode = func() cbor.DecMode {
 
 // decodeCacheEntry reads and decodes the cache file for apiName. It returns
 // (nil, nil) when there is no cache file, and an error when a file exists but
-// cannot be decoded.
+// cannot be read or decoded.
 func decodeCacheEntry(cacheDir, apiName string) (*cacheEntry, error) {
 	if !validCacheAPIName(apiName) {
 		return nil, nil
 	}
 	data, err := os.ReadFile(cacheFile(cacheDir, apiName))
-	if err != nil {
+	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("spec cache: read %s: %w", apiName, err)
 	}
 	var e cacheEntry
 	if err := cacheDecMode.Unmarshal(data, &e); err != nil {
@@ -168,8 +171,8 @@ func decodeCacheEntry(cacheDir, apiName string) (*cacheEntry, error) {
 	return &e, nil
 }
 
-// CacheDecodeError reports why the cache file for apiName cannot be decoded.
-// It returns nil when the file is missing or decodes cleanly. Callers use it
+// CacheDecodeError reports why the cache file for apiName cannot be read or
+// decoded. It returns nil when the file is missing or decodes cleanly. Callers use it
 // to explain a fallback to generic requests instead of failing silently.
 func CacheDecodeError(cacheDir, apiName string) error {
 	_, err := decodeCacheEntry(cacheDir, apiName)

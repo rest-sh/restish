@@ -48,6 +48,9 @@ records the approval without running the command. Add `--rsh-profile <name>`
 for a non-default profile. Approvals are stored in
 `external-tool-approvals.json` next to the Restish config file.
 
+Only a literal `commandline` can be approved this way. If it comes from an
+`env:` or `command:` source, approve it at the interactive prompt.
+
 Set `omitbody=true` for helpers that may see binary request bodies. The
 external-tool auth wire format is compatible with Restish v1 and sends `body`
 as JSON text, so binary payloads should be omitted or represented by a digest

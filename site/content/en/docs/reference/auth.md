@@ -218,7 +218,9 @@ restish api auth approve myapi
 
 It prints every external-tool command configured for the profile, at the
 profile level and in credential bindings, with its hash, and records the
-approvals without running the commands.
+approvals without running the commands. A `commandline` that comes from an
+`env:` or `command:` source is rejected, because resolving it would print an
+environment value or run a command; approve those at the prompt.
 
 Set `cachettl` (a duration such as `10m`) when the helper's answer depends only
 on the host, not on the request: a credential helper that adds the same

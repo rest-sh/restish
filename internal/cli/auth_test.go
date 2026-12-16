@@ -502,7 +502,7 @@ func TestAPIAuthApproveRecordsExternalToolApproval(t *testing.T) {
 
 	// Declining the prompt points at the non-interactive approval command.
 	_, err := run("", "get", "myapi/items")
-	if err == nil || !strings.Contains(err.Error(), `"restish api auth approve myapi"`) {
+	if err == nil || !strings.Contains(err.Error(), `running: restish api auth approve myapi`) {
 		t.Fatalf("expected approve hint, got %v", err)
 	}
 
@@ -538,34 +538,95 @@ func TestAPIAuthApproveRecordsExternalToolApproval(t *testing.T) {
 }
 
 func TestPromotedAPIAuthApprove(t *testing.T) {
-	configPath := writeAPIConfig(t, `{
-		"apis": {
-			"myapi": {
-				"base_url": "https://api.example.com",
-				"profiles": {
-					"default": {"auth": {"type": "external-tool", "params": {"commandline": "true"}}}
+	tests := map[string]struct {
+		surface cli.CommandSurface
+		args    []string
+	}{
+		"root support commands": {cli.CommandSurface{PromotedAPI: "myapi"}, []string{"auth", "approve"}},
+		"namespace":             {cli.CommandSurface{PromotedAPI: "myapi", SupportCommandNamespace: "cli"}, []string{"cli", "auth", "approve"}},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			c, out, _ := newTestCLI(t)
+			c.SetCommandSurface(tt.surface)
+			useTransport(c, func(r *http.Request) (*http.Response, error) {
+				return jsonResponse(200, minimalOpenAPI), nil
+			})
+			c.Hooks().ConfigPath = writeAPIConfig(t, `{
+				"apis": {
+					"myapi": {
+						"base_url": "https://api.example.com",
+						"profiles": {
+							"default": {"auth": {"type": "external-tool", "params": {"commandline": "true"}}}
+						}
+					}
 				}
+			}`)
+			err := c.Run(append([]string{"restish"}, tt.args...))
+			if err != nil || !strings.Contains(out.String(), "Approved external auth tool for myapi/default (profile auth):\n  true\n") {
+				t.Fatalf("approve: err=%v out:\n%s", err, out.String())
 			}
-		}
+		})
+	}
+}
+
+func TestAPIAuthApproveRejectsDynamicCommandSources(t *testing.T) {
+	marker := filepath.Join(t.TempDir(), "ran")
+	t.Setenv("SIGNER_COMMAND", "sign --token super-secret")
+	for name, commandLine := range map[string]string{
+		"command": "command:touch " + marker,
+		"env":     "env:SIGNER_COMMAND",
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, out, errOut := newTestCLI(t)
+			c.Hooks().ConfigPath = writeAPIConfig(t, fmt.Sprintf(`{
+				"apis": {"myapi": {"base_url": "https://api.example.com", "profiles": {"default": {
+					"auth": {"type": "external-tool", "params": {"commandline": %q}}
+				}}}}
+			}`, commandLine))
+			err := c.Run([]string{"restish", "api", "auth", "approve", "myapi"})
+			if err == nil || !strings.Contains(err.Error(), "cannot be approved without a prompt") {
+				t.Fatalf("expected dynamic source error, got %v", err)
+			}
+			if _, statErr := os.Stat(marker); statErr == nil {
+				t.Fatal("approve ran the command: source")
+			}
+			if all := out.String() + errOut.String() + err.Error(); strings.Contains(all, "super-secret") {
+				t.Fatalf("approve exposed the env value: %s", all)
+			}
+			if _, statErr := os.Stat(filepath.Join(filepath.Dir(c.Hooks().ConfigPath), "external-tool-approvals.json")); statErr == nil {
+				t.Fatal("approve recorded an approval for a dynamic source")
+			}
+		})
+	}
+}
+
+func TestExternalToolApproveHintKeepsConfigFlag(t *testing.T) {
+	configPath := writeAPIConfig(t, `{
+		"apis": {"myapi": {"base_url": "https://api.example.com", "profiles": {"stage one": {
+			"auth": {"type": "external-tool", "params": {"commandline": "true"}}
+		}}}}
 	}`)
-	run := func(args ...string) (string, error) {
+	run := func(args ...string) error {
 		t.Helper()
-		c, out, _ := newTestCLI(t)
-		c.SetCommandSurface(cli.CommandSurface{PromotedAPI: "myapi"})
+		c, _, _ := newTestCLI(t)
+		c.Hooks().ConfigPath = ""
 		useTransport(c, func(r *http.Request) (*http.Response, error) {
 			return jsonResponse(200, `{}`), nil
 		})
-		c.Hooks().ConfigPath = configPath
-		err := c.Run(append([]string{"restish"}, args...))
-		return out.String(), err
+		return c.Run(append([]string{"restish", "--rsh-config", configPath}, args...))
 	}
 
-	_, err := run("get", "myapi/items")
-	if err == nil || !strings.Contains(err.Error(), `"restish auth approve"`) {
-		t.Fatalf("expected promoted approve hint, got %v", err)
+	err := run("--rsh-profile", "stage one", "get", "myapi/items")
+	want := "running: restish --rsh-config " + configPath + " api auth approve myapi --rsh-profile 'stage one'"
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("expected %q in error, got %v", want, err)
 	}
-	out, err := run("auth", "approve")
-	if err != nil || !strings.Contains(out, "Approved external auth tool for myapi/default (profile auth):\n  true\n") {
-		t.Fatalf("approve: err=%v out:\n%s", err, out)
+	// The hinted command works as printed, and the request then succeeds.
+	if err := run("api", "auth", "approve", "myapi", "--rsh-profile", "stage one"); err != nil {
+		t.Fatalf("hinted command failed: %v", err)
+	}
+	if err := run("--rsh-profile", "stage one", "get", "myapi/items"); err != nil {
+		t.Fatalf("request after approve: %v", err)
 	}
 }

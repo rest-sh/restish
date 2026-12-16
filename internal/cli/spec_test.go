@@ -358,19 +358,29 @@ func TestAPISyncDeeplyNestedSchemaGeneratesCommands(t *testing.T) {
 // TestUnreadableSpecCacheWarns verifies a corrupt cache file is reported
 // instead of silently falling back to generic requests.
 func TestUnreadableSpecCacheWarns(t *testing.T) {
-	c := newSpecTestCLI(t, "myapi", "https://api.example.com")
-	if err := os.WriteFile(filepath.Join(c.Hooks().SpecCachePath, "myapi.cbor"), []byte("not cbor"), 0o600); err != nil {
-		t.Fatal(err)
+	tests := map[string]func(path string) error{
+		"undecodable": func(path string) error { return os.WriteFile(path, []byte("not cbor"), 0o600) },
+		// A directory stands in for any read failure other than a missing
+		// file; unlike a mode 000 file it also fails for root and on Windows.
+		"unreadable": func(path string) error { return os.Mkdir(path, 0o700) },
 	}
-	var stdout, stderr bytes.Buffer
-	c.Stdout, c.Stderr = &stdout, &stderr
-	if err := runCLI(c, "restish", "myapi", "--help"); err != nil {
-		t.Fatalf("help failed: %v", err)
-	}
-	for _, want := range []string{"unreadable spec cache", "restish api sync myapi"} {
-		if !strings.Contains(stderr.String(), want) {
-			t.Fatalf("expected %q in warning, got: %q", want, stderr.String())
-		}
+	for name, breakCache := range tests {
+		t.Run(name, func(t *testing.T) {
+			c := newSpecTestCLI(t, "myapi", "https://api.example.com")
+			if err := breakCache(filepath.Join(c.Hooks().SpecCachePath, "myapi.cbor")); err != nil {
+				t.Fatal(err)
+			}
+			var stdout, stderr bytes.Buffer
+			c.Stdout, c.Stderr = &stdout, &stderr
+			if err := runCLI(c, "restish", "myapi", "--help"); err != nil {
+				t.Fatalf("help failed: %v", err)
+			}
+			for _, want := range []string{"unreadable spec cache", "restish api sync myapi"} {
+				if !strings.Contains(stderr.String(), want) {
+					t.Fatalf("expected %q in warning, got: %q", want, stderr.String())
+				}
+			}
+		})
 	}
 }
 
