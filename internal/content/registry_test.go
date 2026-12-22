@@ -124,6 +124,16 @@ func TestCBORRoundTrip(t *testing.T) {
 	}
 }
 
+func TestMakeJSONSafeKeepsNumberKeysPlain(t *testing.T) {
+	out, err := reg.Decode("application/yaml", []byte("12345678.5: a"))
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if m, ok := out.(map[string]any); !ok || m["12345678.5"] != "a" {
+		t.Errorf("got %#v, want the key 12345678.5", out)
+	}
+}
+
 func TestMakeJSONSafeIntegerKeys(t *testing.T) {
 	// Encode a CBOR map with integer keys, then decode and verify the keys
 	// are converted to their string representation.
@@ -828,5 +838,22 @@ func TestMsgpackMalformedFixextReturnsError(t *testing.T) {
 				t.Fatal("expected malformed msgpack to return an error")
 			}
 		})
+	}
+}
+
+func TestRequestBodiesWriteNumbersAsJSONDoes(t *testing.T) {
+	r := content.Default()
+	for mimeType, want := range map[string]string{
+		"application/x-www-form-urlencoded": "price=12345678.5",
+		"multipart/form-data":               "\r\n\r\n12345678.5\r\n",
+		"application/yaml":                  "price: 12345678.5\n",
+	} {
+		data, err := r.Encode(mimeType, map[string]any{"price": 12345678.5})
+		if err != nil {
+			t.Fatalf("%s: %v", mimeType, err)
+		}
+		if !strings.Contains(string(data), want) {
+			t.Errorf("%s body = %q, want it to contain %q", mimeType, data, want)
+		}
 	}
 }

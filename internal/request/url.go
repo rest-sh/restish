@@ -60,8 +60,14 @@ func Normalize(rawURL, serverOverride string) (string, error) {
 		u.Scheme = override.Scheme
 		u.Host = override.Host
 		if override.Path != "" && override.Path != "/" {
-			u.Path = joinURLPath(override.EscapedPath(), u.EscapedPath())
-			u.RawPath = ""
+			joined := joinURLPath(override.EscapedPath(), u.EscapedPath())
+			decoded, err := url.PathUnescape(joined)
+			if err != nil {
+				return "", fmt.Errorf("invalid URL path %q: %w", joined, err)
+			}
+			// Path holds the decoded form; RawPath keeps the original escaping.
+			u.Path = decoded
+			u.RawPath = joined
 		}
 	}
 
@@ -96,5 +102,9 @@ func joinURLPath(prefix, requestPath string) string {
 	if requestPath == "" || requestPath == "/" {
 		return path.Clean("/" + strings.TrimPrefix(prefix, "/"))
 	}
-	return path.Join("/", prefix, requestPath)
+	joined := path.Join("/", prefix, requestPath)
+	if strings.HasSuffix(requestPath, "/") && !strings.HasSuffix(joined, "/") {
+		joined += "/"
+	}
+	return joined
 }

@@ -21,6 +21,7 @@ import (
 	"github.com/rest-sh/restish/v2/internal/fileutil"
 	"github.com/rest-sh/restish/v2/internal/output"
 	"github.com/rest-sh/restish/v2/internal/request"
+	"github.com/rest-sh/restish/v2/internal/scalar"
 	"github.com/zeebo/xxh3"
 )
 
@@ -390,7 +391,7 @@ func getFirstKey(item any, keys ...string) string {
 	}
 	for _, key := range keys {
 		if value, ok := m[key]; ok && value != nil {
-			return fmt.Sprintf("%v", value)
+			return scalar.String(value)
 		}
 	}
 	return ""
@@ -406,7 +407,7 @@ func renderURLTemplate(template string, item any) string {
 	}
 	return urlTemplatePlaceholder.ReplaceAllStringFunc(template, func(match string) string {
 		key := strings.Trim(match, "{}")
-		return url.PathEscape(fmt.Sprintf("%v", m[key]))
+		return url.PathEscape(scalar.String(m[key]))
 	})
 }
 

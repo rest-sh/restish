@@ -2,10 +2,7 @@ package output
 
 import (
 	"encoding/json"
-	"fmt"
 	"math/big"
-
-	"go.yaml.in/yaml/v3"
 )
 
 // Response bodies keep integers that do not fit int64/uint64 as json.Number
@@ -53,19 +50,6 @@ func mapBigNumbers(v any, convert func(any) any) any {
 		return out
 	}
 	return v
-}
-
-// yamlBigNumbers renders big numbers as plain (unquoted) YAML scalars.
-func yamlBigNumbers(v any) any {
-	if !hasBigNumbers(v) {
-		return v
-	}
-	return mapBigNumbers(v, func(n any) any {
-		// An empty tag lets the encoder resolve the scalar itself: numeric
-		// text is emitted plain, with no quotes and no explicit !!int tag
-		// (which YAML 1.2 parsers would otherwise need for out-of-range ints).
-		return &yaml.Node{Kind: yaml.ScalarNode, Value: fmt.Sprint(n)}
-	})
 }
 
 // cborBigNumbers converts integer json.Number values to *big.Int so they are

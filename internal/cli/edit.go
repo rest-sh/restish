@@ -18,6 +18,7 @@ import (
 	"github.com/hexops/gotextdiff/myers"
 	"github.com/hexops/gotextdiff/span"
 	"github.com/rest-sh/restish/v2/internal/output"
+	"github.com/rest-sh/restish/v2/internal/scalar"
 	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v3"
 )
@@ -300,7 +301,7 @@ func marshalEditValue(format string, v any) ([]byte, error) {
 		}
 		return append(data, '\n'), nil
 	case "yaml":
-		return yaml.Marshal(v)
+		return yaml.Marshal(scalar.YAMLNumbers(v))
 	default:
 		return nil, fmt.Errorf("unsupported edit format %q", format)
 	}
@@ -335,8 +336,19 @@ func supportsMergePatch(headers map[string][]string) bool {
 	return false
 }
 
+// sameJSON reports whether a and b are the same JSON value. A number decoded
+// from the edited YAML can have another Go type than the one in the response.
+func sameJSON(a, b any) bool {
+	if reflect.DeepEqual(a, b) {
+		return true
+	}
+	aData, aErr := json.Marshal(a)
+	bData, bErr := json.Marshal(b)
+	return aErr == nil && bErr == nil && bytes.Equal(aData, bData)
+}
+
 func buildMergePatch(original, modified any) any {
-	if reflect.DeepEqual(original, modified) {
+	if sameJSON(original, modified) {
 		return map[string]any{}
 	}
 
@@ -355,7 +367,7 @@ func buildMergePatch(original, modified any) any {
 			patch[key] = modValue
 			continue
 		}
-		if reflect.DeepEqual(origValue, modValue) {
+		if sameJSON(origValue, modValue) {
 			continue
 		}
 		if origChild, ok1 := origValue.(map[string]any); ok1 {

@@ -76,6 +76,7 @@ The core design is a `CLI` struct in `internal/cli/cli.go` that owns all state �
 - `internal/config` — v1 migration, embedder read helpers, comment-preserving JSONC edits
 - `internal/fileutil` — internal file locking and atomic-write helpers
 - `internal/content`, `internal/input`, `internal/filter`, `internal/hypermedia` — content negotiation, shorthand request bodies, shorthand/jq filtering, link parsing
+- `internal/scalar` — decoded values as plain text; use it instead of `fmt` where a number may be a `float64`
 - `internal/cache` — size-bounded disk cache for specs and responses
 - `internal/plugin`, `internal/procutil` — plugin discovery/manifests; subprocess lifecycle
 - `plugin/` (top level) — public plugin API contract; wire compatibility is a public promise

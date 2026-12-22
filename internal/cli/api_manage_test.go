@@ -3725,6 +3725,82 @@ func TestAPISyncNetworkFailureLeavesRegistrationAndCache(t *testing.T) {
 	}
 }
 
+func TestAPISyncAllSyncsEveryAPIAndContinuesPastFailures(t *testing.T) {
+	c, out, _ := newTestCLI(t)
+	writeTestFile(t, c.Hooks().ConfigPath, `{"apis":{
+  "gamma":  {"base_url": "https://gamma.example.com"},
+  "alpha":  {"base_url": "https://alpha.example.com"},
+  "broken": {"base_url": "https://broken.example.com"}
+}}`)
+	useTransport(c, func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host == "broken.example.com" {
+			return nil, errors.New("offline")
+		}
+		if r.URL.Path == "/openapi.json" {
+			return jsonResponse(200, minimalOpenAPI), nil
+		}
+		return jsonResponse(404, `{}`), nil
+	})
+
+	err := c.Run([]string{"restish", "api", "sync", "--all"})
+	if err == nil || !strings.Contains(err.Error(), `api sync "broken" failed`) {
+		t.Fatalf("expected broken API failure to be reported, got %v", err)
+	}
+	var synced []string
+	for _, line := range strings.Split(out.String(), "\n") {
+		if strings.HasPrefix(line, "Synced spec for ") {
+			synced = append(synced, line)
+		}
+	}
+	want := []string{`Synced spec for "alpha".`, `Synced spec for "gamma".`}
+	if !reflect.DeepEqual(synced, want) {
+		t.Fatalf("synced lines = %q, want %q\nstdout:\n%s", synced, want, out.String())
+	}
+}
+
+func TestAPISyncAllArgumentValidation(t *testing.T) {
+	for name, tc := range map[string]struct {
+		config  string
+		args    []string
+		wantOut string
+	}{
+		"names with --all is a usage error": {
+			config: `{"apis":{"demo":{"base_url":"https://api.example.com"}}}`,
+			args:   []string{"api", "sync", "--all", "demo"},
+		},
+		"no names and no --all is a usage error": {
+			config: `{"apis":{"demo":{"base_url":"https://api.example.com"}}}`,
+			args:   []string{"api", "sync"},
+		},
+		"--all with no configured APIs prints a hint": {
+			config:  `{}`,
+			args:    []string{"api", "sync", "--all"},
+			wantOut: "No APIs configured. Run \"restish api connect <name> <url>\" to add one.\n",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, out, _ := newTestCLI(t)
+			writeTestFile(t, c.Hooks().ConfigPath, tc.config)
+			useTransport(c, func(r *http.Request) (*http.Response, error) {
+				t.Fatalf("unexpected request to %s", r.URL)
+				return nil, nil
+			})
+
+			err := c.Run(append([]string{"restish"}, tc.args...))
+			if tc.wantOut == "" {
+				assertDoctorExitCode(t, err, 2)
+				return
+			}
+			if err != nil {
+				t.Fatalf("api sync --all: %v", err)
+			}
+			if out.String() != tc.wantOut {
+				t.Fatalf("stdout = %q, want %q", out.String(), tc.wantOut)
+			}
+		})
+	}
+}
+
 func TestAPIListJSONOutput(t *testing.T) {
 	cfgFile := writeAPIConfig(t, `{
   "apis": {

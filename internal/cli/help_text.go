@@ -19,8 +19,9 @@ const apiListLong = "List every API registered in the active Restish config.\n\n
 const apiRemoveLong = "Remove a registered API from the local config.\n\n" +
 	"This deletes the saved API definition, generated-command source, HTTP response cache entries, and API-scoped auth token cache entries for that name. Unreferenced shared auth-profile tokens used only by the removed API are cleared too. It does not contact the remote API, delete server-side resources, or remove unrelated cache entries."
 
-const apiSyncLong = "Force re-fetch of the cached OpenAPI spec for a named API.\n\n" +
+const apiSyncLong = "Force re-fetch of the cached OpenAPI spec for one or more named APIs, or for every configured API with `--all`.\n\n" +
 	"Use this after the API publishes new operations, updates parameter schemas, moves the discovered spec URL, or adds operation servers that generated commands should know about. Sync refreshes spec-derived API metadata, but preserves local profiles because they may contain credentials.\n\n" +
+	"Use `--all` to refresh every API shown by `api list`, including APIs from a trusted project config. Sync continues past an API that fails and reports every failure at the end, so one unreachable API does not block the others.\n\n" +
 	"By default, sync follows the same-origin spec source already recorded for the API. Use `--allow-cross-origin-spec` only when you trust a `Link` header or saved spec source that points to an OpenAPI document on another host. Private, loopback, link-local, and unspecified follow targets are still rejected unless the original API is already private/local. Use `api set` to update `spec_url`, or reconnect with `--spec`, when you need to name a private spec URL directly."
 
 const apiConnectLong = "Connect Restish to an API, discover its OpenAPI description, and save a named API profile.\n\n" +

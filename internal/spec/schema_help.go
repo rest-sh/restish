@@ -13,6 +13,7 @@ import (
 	"github.com/danielgtaylor/shorthand/v2"
 	"github.com/pb33f/libopenapi/datamodel/high/base"
 	v3 "github.com/pb33f/libopenapi/datamodel/high/v3"
+	"github.com/rest-sh/restish/v2/internal/scalar"
 )
 
 type schemaHelpMode int
@@ -898,19 +899,19 @@ func (r schemaHelpRenderer) renderScalar(s *base.Schema) string {
 	}
 	if s.Default != nil {
 		if v, ok := decodeYAMLNode(s.Default); ok {
-			tags = append(tags, "default:"+fmt.Sprint(v))
+			tags = append(tags, "default:"+scalar.String(v))
 		}
 	}
 	if s.Const != nil {
 		if v, ok := decodeYAMLNode(s.Const); ok {
-			tags = append(tags, "const:"+fmt.Sprint(v))
+			tags = append(tags, "const:"+scalar.String(v))
 		}
 	}
 	if len(s.Enum) > 0 {
 		var vals []string
 		for _, node := range s.Enum {
 			if v, ok := decodeYAMLNode(node); ok {
-				vals = append(vals, fmt.Sprint(v))
+				vals = append(vals, scalar.String(v))
 			}
 		}
 		if len(vals) > 0 {
@@ -931,23 +932,23 @@ func (r schemaHelpRenderer) renderScalar(s *base.Schema) string {
 		if s.ExclusiveMinimum != nil && s.ExclusiveMinimum.IsA() && s.ExclusiveMinimum.A {
 			label = "exclusiveMin"
 		}
-		tags = append(tags, fmt.Sprintf("%s:%v", label, *s.Minimum))
+		tags = append(tags, label+":"+scalar.String(*s.Minimum))
 	}
 	if s.ExclusiveMinimum != nil && s.ExclusiveMinimum.IsB() {
-		tags = append(tags, fmt.Sprintf("exclusiveMin:%v", s.ExclusiveMinimum.B))
+		tags = append(tags, "exclusiveMin:"+scalar.String(s.ExclusiveMinimum.B))
 	}
 	if s.Maximum != nil {
 		label := "max"
 		if s.ExclusiveMaximum != nil && s.ExclusiveMaximum.IsA() && s.ExclusiveMaximum.A {
 			label = "exclusiveMax"
 		}
-		tags = append(tags, fmt.Sprintf("%s:%v", label, *s.Maximum))
+		tags = append(tags, label+":"+scalar.String(*s.Maximum))
 	}
 	if s.ExclusiveMaximum != nil && s.ExclusiveMaximum.IsB() {
-		tags = append(tags, fmt.Sprintf("exclusiveMax:%v", s.ExclusiveMaximum.B))
+		tags = append(tags, "exclusiveMax:"+scalar.String(s.ExclusiveMaximum.B))
 	}
 	if s.MultipleOf != nil {
-		tags = append(tags, fmt.Sprintf("multiple:%v", *s.MultipleOf))
+		tags = append(tags, "multiple:"+scalar.String(*s.MultipleOf))
 	}
 	typ := r.scalarType(s)
 	if len(s.Type) > 1 {

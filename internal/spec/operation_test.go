@@ -1530,3 +1530,18 @@ paths:
 		t.Fatalf("operations = %#v, want createSubscription and getSubscription", ops)
 	}
 }
+
+func TestScalarString(t *testing.T) {
+	for _, tt := range []struct {
+		value any
+		want  string
+	}{
+		{12345678.5, "12345678.5"},
+		{[]any{12345678.5, "a", true, 3}, "12345678.5,a,true,3"},
+		{map[string]any{"max": 12345678.5}, "map[max:12345678.5]"},
+	} {
+		if got := scalarString(tt.value); got != tt.want {
+			t.Errorf("scalarString(%v) = %q, want %q", tt.value, got, tt.want)
+		}
+	}
+}
