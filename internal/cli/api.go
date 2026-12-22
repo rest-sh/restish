@@ -62,16 +62,18 @@ func (c *CLI) addAPICommand(root *cobra.Command) {
 		RunE:    c.runAPIRemove,
 	})
 	syncCmd := &cobra.Command{
-		Use:   "sync <name> [name...]",
-		Short: "Force re-fetch of the cached OpenAPI spec for one or more named APIs",
+		Use:   "sync (<name> [name...] | --all)",
+		Short: "Force re-fetch of the cached OpenAPI spec for named APIs or all of them",
 		Long:  apiSyncLong,
 		Example: fmt.Sprintf(`  %s api sync demo
   %s api sync demo --yes
   %s api sync demo --allow-cross-origin-spec
-  %s api sync api-one api-two api-three`, c.commandNameOrDefault(), c.commandNameOrDefault(), c.commandNameOrDefault(), c.commandNameOrDefault()),
-		Args: usageMinimumNArgs(1),
+  %s api sync api-one api-two api-three
+  %s api sync --all`, c.commandNameOrDefault(), c.commandNameOrDefault(), c.commandNameOrDefault(), c.commandNameOrDefault(), c.commandNameOrDefault()),
+		Args: usageAPISyncArgs,
 		RunE: c.runAPISync,
 	}
+	syncCmd.Flags().Bool("all", false, "Sync every configured API instead of naming them")
 	syncCmd.Flags().Bool("allow-cross-origin-spec", false, "Allow safe Link-header spec discovery from another host for this sync run")
 	syncCmd.Flags().Bool("yes", false, "Accept safe api sync prompts without asking")
 	apiCmd.AddCommand(syncCmd)
@@ -216,12 +218,32 @@ func (c *CLI) runAPIAuthLogout(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
+// usageAPISyncArgs requires either at least one API name or --all, but not
+// both, so an explicit name list is never silently widened or ignored.
+func usageAPISyncArgs(cmd *cobra.Command, args []string) error {
+	if all, _ := cmd.Flags().GetBool("all"); all {
+		if len(args) > 0 {
+			return newUsageError(fmt.Errorf("%s accepts API names or --all, not both; run %q for usage", cmd.CommandPath(), cmd.CommandPath()+" --help"))
+		}
+		return nil
+	}
+	return usageMinimumNArgs(1)(cmd, args)
+}
+
 // runAPISync force-invalidates the cached spec for one or more APIs, fetches a
 // fresh one for each, and persists non-profile metadata that can be discovered
-// safely from it. Accepting multiple names in a single invocation allows the
-// process (and any shared PKCS#11 session) to be reused across all of them,
-// which means a hardware-token PIN is only requested once.
+// safely from it. Accepting multiple names (or --all) in a single invocation
+// allows the process (and any shared PKCS#11 session) to be reused across all
+// of them, which means a hardware-token PIN is only requested once.
 func (c *CLI) runAPISync(cmd *cobra.Command, args []string) error {
+	if all, _ := cmd.Flags().GetBool("all"); all {
+		if c.cfg == nil || len(c.cfg.APIs) == 0 {
+			fmt.Fprintf(c.Stdout, "No APIs configured. Run %q to add one.\n", c.commandNameOrDefault()+" api connect <name> <url>")
+			return nil
+		}
+		args = sortedAPINames(c.cfg)
+	}
+
 	// When all APIs share the same TLS signer (e.g. all yubikey APIs), build
 	// one transport up front so the plugin subprocess — and the PKCS#11 session
 	// it holds — is shared across every sync. This means the user is prompted
