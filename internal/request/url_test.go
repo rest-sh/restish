@@ -153,3 +153,43 @@ func TestNormalizeRejectsServerOverrideWithoutHost(t *testing.T) {
 		t.Fatalf("expected host validation error, got %v", err)
 	}
 }
+
+func TestNormalizeServerOverridePathKeepsEscaping(t *testing.T) {
+	cases := []struct {
+		name     string
+		raw      string
+		override string
+		want     string
+	}{
+		{
+			name:     "escaped override prefix is not escaped twice",
+			raw:      "https://api.example.com/items",
+			override: "https://staging.example.com/my%20api",
+			want:     "https://staging.example.com/my%20api/items",
+		},
+		{
+			name:     "escaped request path is not escaped twice",
+			raw:      "https://api.example.com/files/a%2Fb",
+			override: "https://staging.example.com/v2",
+			want:     "https://staging.example.com/v2/files/a%2Fb",
+		},
+		{
+			name:     "trailing slash on request path is kept",
+			raw:      "https://api.example.com/items/",
+			override: "https://staging.example.com/v2",
+			want:     "https://staging.example.com/v2/items/",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := request.Normalize(tc.raw, tc.override)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got != tc.want {
+				t.Errorf("Normalize(%q, %q)\n  got  %q\n  want %q", tc.raw, tc.override, got, tc.want)
+			}
+		})
+	}
+}
