@@ -58,6 +58,7 @@ func TestBuiltInCommandSurfaceMap(t *testing.T) {
 			args: []string{"restish", "api", "auth", "--help"},
 			want: []string{
 				"add",
+				"approve",
 				"inspect",
 				"logout",
 				"remove",

@@ -217,6 +217,7 @@ name injected. It must not duplicate token resolution logic.
 Supported root sugar:
 
 ```text
+acme auth approve
 acme auth get [credential-id]
 acme auth get [credential-id] --operation <operation> [--print-header]
 acme auth header [credential-id] [--operation <operation>]

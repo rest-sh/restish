@@ -203,8 +203,24 @@ It returns:
 ```
 
 Set `output` to `bearer-token` when stdout is a plain bearer token instead of
-the JSON response shape. Restish records approved command hashes so a changed
-external tool must be approved again.
+the JSON response shape.
+
+Restish asks for approval before it first runs an external tool. It records
+the SHA-256 of each approved command line in `external-tool-approvals.json`,
+next to the config file, so a changed command line must be approved again.
+The file must not be group- or world-readable. The prompt needs a terminal;
+without one the request fails. To approve ahead of time, for scripts and CI,
+run:
+
+```bash
+restish api auth approve myapi
+```
+
+It prints every external-tool command configured for the profile, at the
+profile level and in credential bindings, with its hash, and records the
+approvals without running the commands. A `commandline` that comes from an
+`env:` or `command:` source is rejected, because resolving it would print an
+environment value or run a command; approve those at the prompt.
 
 Set `cachettl` (a duration such as `10m`) when the helper's answer depends only
 on the host, not on the request: a credential helper that adds the same

@@ -38,6 +38,16 @@ var lookupIPAddr = func(ctx context.Context, host string) ([]net.IPAddr, error) 
 	return net.DefaultResolver.LookupIPAddr(ctx, host)
 }
 
+// SetLookupIPAddrForTesting replaces the resolver used to classify spec hosts
+// as public or non-public and returns a function that restores the previous
+// one. Tests in other packages use it to stay off the network. It is not safe
+// to call while discovery is running.
+func SetLookupIPAddrForTesting(lookup func(ctx context.Context, host string) ([]net.IPAddr, error)) (restore func()) {
+	old := lookupIPAddr
+	lookupIPAddr = lookup
+	return func() { lookupIPAddr = old }
+}
+
 type discoveryResult struct {
 	spec      *APISpec
 	ttl       time.Duration

@@ -104,23 +104,26 @@ type CLI struct {
 	// a custom instance.
 	Paths *config.Paths
 
-	cfg                     *config.Config
-	defaultConfig           *config.Config
-	commandName             string
-	commandShort            string
-	commandLong             string
-	commandVersion          string
-	content                 *content.Registry
-	loaders                 []spec.Loader
-	linkParsers             []hypermedia.Parser
-	formatters              map[string]output.Formatter
-	plugins                 []internalplugin.Plugin
-	pluginsByHook           map[string][]internalplugin.Plugin
-	pluginCommandNames      map[string]string
-	authPluginsByAPI        map[string][]internalplugin.Plugin
-	globalAuthPlugins       []internalplugin.Plugin
-	customAuthHandlers      map[string]auth.Handler
-	explicitConfigFile      bool
+	cfg                *config.Config
+	defaultConfig      *config.Config
+	commandName        string
+	commandShort       string
+	commandLong        string
+	commandVersion     string
+	content            *content.Registry
+	loaders            []spec.Loader
+	linkParsers        []hypermedia.Parser
+	formatters         map[string]output.Formatter
+	plugins            []internalplugin.Plugin
+	pluginsByHook      map[string][]internalplugin.Plugin
+	pluginCommandNames map[string]string
+	authPluginsByAPI   map[string][]internalplugin.Plugin
+	globalAuthPlugins  []internalplugin.Plugin
+	customAuthHandlers map[string]auth.Handler
+	explicitConfigFile bool
+	// explicitConfigFlag is the --rsh-config value of the current invocation,
+	// kept so hints can name a command that reads the same config.
+	explicitConfigFlag      string
 	createExplicitConfig    bool
 	retryUnsafeWarned       bool
 	signalHandling          bool
@@ -574,8 +577,10 @@ func (c *CLI) Run(args []string) error {
 		c.projectConfig = nil
 	}()
 
+	c.explicitConfigFlag = ""
 	if c.hooks.ConfigPath == "" {
 		if argScan.ExplicitConfigPath {
+			c.explicitConfigFlag = argScan.ConfigPath
 			c.Paths = config.NewPathsWithConfigFile(argScan.ConfigPath)
 			c.explicitConfigFile = true
 			c.createExplicitConfig = canCreateExplicitConfig(argScan)
@@ -709,6 +714,11 @@ func (c *CLI) Run(args []string) error {
 		s, err := spec.LoadStaleFromCache(c.specCacheDir(), stateName, Version, apiCfg.SpecFiles, c.loaders)
 		if err != nil {
 			continue
+		}
+		if s == nil && !completingCommand(argScan) {
+			if decodeErr := spec.CacheDecodeError(c.specCacheDir(), stateName); decodeErr != nil {
+				c.warnf("ignoring unreadable spec cache for %q (%v); run 'restish api sync %s' to rebuild it", apiName, decodeErr, apiName)
+			}
 		}
 		if s == nil && spec.HasLocalSpecFiles(apiCfg.SpecFiles) {
 			s, err = c.discoverSpec(ctx, apiName)
@@ -1109,7 +1119,11 @@ func effectiveURLOverrides(apiCfg *config.APIConfig, profileName string) map[str
 // completingRootCommand reports whether the shell is completing the first word
 // (`restish <TAB>`, `restish ap<TAB>`): __complete followed by that word only.
 func completingRootCommand(scan cliArgScan) bool {
-	return (scan.FirstCommand == "__complete" || scan.FirstCommand == "__completeNoDesc") && scan.Positionals == 2
+	return completingCommand(scan) && scan.Positionals == 2
+}
+
+func completingCommand(scan cliArgScan) bool {
+	return scan.FirstCommand == "__complete" || scan.FirstCommand == "__completeNoDesc"
 }
 
 // addAPICompletionCommands registers, for root completion, a placeholder for
