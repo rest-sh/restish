@@ -209,9 +209,10 @@ Built-in formatter contracts:
 | `image` | Terminal presentation for image responses; redirected output keeps original bytes. |
 
 `--rsh-columns` and `--rsh-sort-by` only affect `table`. Table column discovery
-uses stable key ordering, later rows can add extra columns, and long cells are
-truncated for terminal readability. That makes `table` a human scanning format,
-not a lossless interchange format.
+uses stable key ordering, later rows can add extra columns, long cells are
+truncated for terminal readability, and control characters are replaced so that
+each record stays on one row. That makes `table` a human scanning format, not a
+lossless interchange format.
 
 Design 028 defines the higher-level planner that combines normalization results
 with pagination, streaming, and filtering.

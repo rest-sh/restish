@@ -331,6 +331,34 @@ func TestTableFormatterCJKWidth(t *testing.T) {
 	}
 }
 
+// TestTableFormatterKeepsRowsAligned verifies that wide characters and control
+// characters in the data do not break the table's borders.
+func TestTableFormatterKeepsRowsAligned(t *testing.T) {
+	resp := &output.Response{
+		Status: 200,
+		Body: []any{
+			map[string]any{"都市の名前": "東京", "note\n": "最初の行\r\nsecond\tline"},
+			map[string]any{"都市の名前": "👩‍💻 dev", "note\n": "\x1b[31mred\u009b\x7f"},
+			map[string]any{"都市の名前": "plain", "note\n": "x"},
+		},
+	}
+	var buf bytes.Buffer
+	if err := (&output.TableFormatter{}).Format(&buf, resp, false); err != nil {
+		t.Fatalf("Format: %v", err)
+	}
+	want := `┌──────────────────────┬────────────┐
+│ note                 │ 都市の名前 │
+├──────────────────────┼────────────┤
+│ 最初の行 second line │ 東京       │
+│ �[31mred��           │ 👩‍💻 dev     │
+│ x                    │ plain      │
+└──────────────────────┴────────────┘
+`
+	if got := buf.String(); got != want {
+		t.Errorf("table:\n%s\nwant:\n%s", got, want)
+	}
+}
+
 // TestAutoValueStreamEmptyBase verifies that a nil base does not crash.
 func TestAutoValueStreamEmptyBase(t *testing.T) {
 	var buf bytes.Buffer

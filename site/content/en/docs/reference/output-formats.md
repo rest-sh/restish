@@ -71,6 +71,9 @@ restish api.rest.sh/images -o table --rsh-columns name,format,self
 restish api.rest.sh/images -o table --rsh-sort-by name
 ```
 
+Each record stays on one row: line breaks and tabs in values are shown as
+spaces, and other control characters as `�`.
+
 ## TOON For Agents
 
 [TOON](https://github.com/toon-format/spec) (Token-Oriented Object Notation) is

@@ -6,8 +6,10 @@ import (
 	"io"
 	"sort"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/rest-sh/restish/v2/internal/scalar"
 )
 
@@ -55,18 +57,20 @@ func (f *TableFormatter) Format(w io.Writer, resp *Response, color bool) error {
 	for r, row := range rows {
 		cells[r] = make([]string, len(cols))
 		for i, c := range cols {
-			cells[r][i] = truncate(cellString(row[c]), tableMaxColWidth)
+			cells[r][i] = truncate(singleLine(cellString(row[c])), tableMaxColWidth)
 		}
 	}
 
-	// Compute column widths (min = header width, max = tableMaxColWidth).
+	// Compute column widths in terminal cells, where CJK text and emoji take two.
+	headers := make([]string, len(cols))
 	widths := make([]int, len(cols))
 	for i, c := range cols {
-		widths[i] = utf8.RuneCountInString(c)
+		headers[i] = singleLine(c)
+		widths[i] = ansi.StringWidth(headers[i])
 	}
 	for _, row := range cells {
 		for i, cell := range row {
-			w2 := utf8.RuneCountInString(cell)
+			w2 := ansi.StringWidth(cell)
 			if w2 > widths[i] {
 				widths[i] = w2
 			}
@@ -92,7 +96,7 @@ func (f *TableFormatter) Format(w io.Writer, resp *Response, color bool) error {
 		var row strings.Builder
 		row.WriteString("│")
 		for i, cell := range cells {
-			padded := cell + strings.Repeat(" ", widths[i]-utf8.RuneCountInString(cell))
+			padded := cell + strings.Repeat(" ", widths[i]-ansi.StringWidth(cell))
 			row.WriteString(" ")
 			row.WriteString(padded)
 			row.WriteString(" │")
@@ -108,7 +112,7 @@ func (f *TableFormatter) Format(w io.Writer, resp *Response, color bool) error {
 	}
 
 	// Header row.
-	if err := writeRow(cols); err != nil {
+	if err := writeRow(headers); err != nil {
 		return err
 	}
 
@@ -188,6 +192,21 @@ func cellString(v any) string {
 		return ""
 	}
 	return scalar.String(v)
+}
+
+// singleLine keeps a value on its table row. Line breaks and tabs become spaces.
+// Other control characters, such as terminal escapes, become U+FFFD.
+func singleLine(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case !unicode.IsControl(r):
+			return r
+		case unicode.IsSpace(r):
+			return ' '
+		default:
+			return unicode.ReplacementChar
+		}
+	}, strings.ReplaceAll(s, "\r\n", "\n"))
 }
 
 func compareTableCells(a, b any) int {
