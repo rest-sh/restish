@@ -18,6 +18,7 @@ import (
 	"github.com/hexops/gotextdiff/myers"
 	"github.com/hexops/gotextdiff/span"
 	"github.com/rest-sh/restish/v2/internal/output"
+	"github.com/rest-sh/restish/v2/internal/scalar"
 	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v3"
 )
@@ -300,7 +301,7 @@ func marshalEditValue(format string, v any) ([]byte, error) {
 		}
 		return append(data, '\n'), nil
 	case "yaml":
-		return yaml.Marshal(v)
+		return yaml.Marshal(scalar.YAMLNumbers(v))
 	default:
 		return nil, fmt.Errorf("unsupported edit format %q", format)
 	}

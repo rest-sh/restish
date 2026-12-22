@@ -2773,7 +2773,8 @@ func TestGeneratedCommandHelpShowsCompositeSchemaMetadata(t *testing.T) {
             ]
           },
           "score": {"type": "number", "minimum": 5, "maximum": 10, "multipleOf": 0.5},
-          "age": {"type": "integer", "exclusiveMinimum": 0, "exclusiveMaximum": 120}
+          "age": {"type": "integer", "exclusiveMinimum": 0, "exclusiveMaximum": 120},
+          "population": {"type": "integer", "maximum": 12000000}
         }
       },
       "Extra": {
@@ -2854,6 +2855,7 @@ func TestGeneratedCommandHelpShowsCompositeSchemaMetadata(t *testing.T) {
 		"multiple:0.5",
 		"exclusiveMin:0",
 		"exclusiveMax:120",
+		"max:12000000",
 		`"name": "Alpha"`,
 		"<any>: (integer)",
 	} {

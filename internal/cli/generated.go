@@ -19,6 +19,7 @@ import (
 
 	"github.com/rest-sh/restish/v2/config"
 	openapiparam "github.com/rest-sh/restish/v2/internal/openapi"
+	"github.com/rest-sh/restish/v2/internal/scalar"
 	"github.com/rest-sh/restish/v2/internal/spec"
 )
 
@@ -1877,11 +1878,11 @@ func generatedObjectFields(values []string) ([]openapiparam.Field, error) {
 	switch v := parsed.(type) {
 	case map[string]any:
 		for key, value := range v {
-			fields[key] = fmt.Sprint(value)
+			fields[key] = scalar.String(value)
 		}
 	case map[any]any:
 		for key, value := range v {
-			fields[fmt.Sprint(key)] = fmt.Sprint(value)
+			fields[scalar.String(key)] = scalar.String(value)
 		}
 	default:
 		return nil, fmt.Errorf("structured parameter must be an object, got %T", parsed)

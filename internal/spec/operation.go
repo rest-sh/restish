@@ -12,6 +12,7 @@ import (
 	v3 "github.com/pb33f/libopenapi/datamodel/high/v3"
 	"github.com/pb33f/libopenapi/orderedmap"
 	"github.com/rest-sh/restish/v2/config"
+	"github.com/rest-sh/restish/v2/internal/scalar"
 )
 
 // OperationXCLI holds x-cli-* extension values extracted from an operation.
@@ -1010,7 +1011,7 @@ func scalarString(value any) string {
 	case int64:
 		return fmt.Sprint(v)
 	case float64:
-		return fmt.Sprint(v)
+		return scalar.String(v)
 	case []any:
 		parts := make([]string, 0, len(v))
 		for _, item := range v {

@@ -19,6 +19,7 @@ import (
 
 	"github.com/amazon-ion/ion-go/ion"
 	"github.com/fxamacker/cbor/v2"
+	"github.com/rest-sh/restish/v2/internal/scalar"
 	"github.com/shamaton/msgpack/v3"
 	"go.yaml.in/yaml/v3"
 )
@@ -98,7 +99,7 @@ func Default() *Registry {
 		Suffixes:  []string{"+yaml"},
 		Quality:   0.8,
 		Marshal: func(v any) ([]byte, error) {
-			return yaml.Marshal(v)
+			return yaml.Marshal(scalar.YAMLNumbers(v))
 		},
 		Unmarshal: func(data []byte) (any, error) {
 			var v any
@@ -441,7 +442,7 @@ func addFormValues(values url.Values, prefix string, v any) error {
 		if prefix == "" {
 			return fmt.Errorf("form bodies must be an object")
 		}
-		values.Add(prefix, fmt.Sprint(v))
+		values.Add(prefix, scalar.String(v))
 	}
 	return nil
 }
@@ -589,7 +590,7 @@ func multipartFieldBytes(value any, contentType string) ([]byte, error) {
 	case string:
 		return []byte(typed), nil
 	default:
-		return []byte(fmt.Sprint(value)), nil
+		return []byte(scalar.String(value)), nil
 	}
 }
 

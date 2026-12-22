@@ -970,3 +970,13 @@ func TestPushFileForcePermitsMissingPrecondition(t *testing.T) {
 		t.Fatalf("force should not invent precondition headers, got %#v", gotHeaders)
 	}
 }
+
+func TestNumbersFromListResponsesStayPlainInURLsAndVersions(t *testing.T) {
+	item := map[string]any{"id": float64(1000000), "version": float64(1766480000000)}
+	if got, want := renderURLTemplate("https://api.example.com/items/{id}", item), "https://api.example.com/items/1000000"; got != want {
+		t.Errorf("renderURLTemplate = %q, want %q", got, want)
+	}
+	if got, want := getFirstKey(item, "version"), "1766480000000"; got != want {
+		t.Errorf("getFirstKey = %q, want %q", got, want)
+	}
+}

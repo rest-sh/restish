@@ -830,3 +830,20 @@ func TestMsgpackMalformedFixextReturnsError(t *testing.T) {
 		})
 	}
 }
+
+func TestRequestBodiesWriteNumbersAsJSONDoes(t *testing.T) {
+	r := content.Default()
+	for mimeType, want := range map[string]string{
+		"application/x-www-form-urlencoded": "price=12345678.5",
+		"multipart/form-data":               "\r\n\r\n12345678.5\r\n",
+		"application/yaml":                  "price: 12345678.5\n",
+	} {
+		data, err := r.Encode(mimeType, map[string]any{"price": 12345678.5})
+		if err != nil {
+			t.Fatalf("%s: %v", mimeType, err)
+		}
+		if !strings.Contains(string(data), want) {
+			t.Errorf("%s body = %q, want it to contain %q", mimeType, data, want)
+		}
+	}
+}

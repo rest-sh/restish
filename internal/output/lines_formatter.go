@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+
+	"github.com/rest-sh/restish/v2/internal/scalar"
 )
 
 // LinesFormatter renders scalar values as shell-friendly text, one value per
@@ -75,7 +77,7 @@ func writeLineScalar(w io.Writer, value any) error {
 	case string:
 		s = v
 	default:
-		s = fmt.Sprint(v)
+		s = scalar.String(v)
 	}
 	if _, err := io.WriteString(w, s); err != nil {
 		return err
