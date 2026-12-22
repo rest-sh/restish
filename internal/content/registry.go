@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/andybalholm/brotli"
+	"github.com/rest-sh/restish/v2/internal/scalar"
 )
 
 // ContentType describes how to marshal and unmarshal a single MIME type.
@@ -257,7 +258,7 @@ func makeJSONSafe(v any) any {
 			if s, ok := k.Interface().(string); ok {
 				key = s
 			} else {
-				key = fmt.Sprintf("%v", k.Interface())
+				key = scalar.String(k.Interface())
 			}
 			out[key] = makeJSONSafe(val.MapIndex(k).Interface())
 		}

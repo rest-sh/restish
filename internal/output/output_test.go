@@ -626,3 +626,35 @@ func TestAutoFormatter_ImageBodyRendersImageWithoutHeaders(t *testing.T) {
 		t.Errorf("expected auto image output to render the image inline")
 	}
 }
+
+func TestTextFormattersWriteNumbersAsJSONDoes(t *testing.T) {
+	body := map[string]any{"id": float64(1000000), "price": 12345678.5}
+	for name, want := range map[string]string{
+		"table": "│ 1000000 │ 12345678.5 │",
+		"yaml":  "id: 1000000\nprice: 12345678.5\n",
+	} {
+		var buf bytes.Buffer
+		if err := output.DefaultFormatters()[name].Format(&buf, &output.Response{Body: body}, false); err != nil {
+			t.Fatalf("%s formatter: %v", name, err)
+		}
+		if got := buf.String(); !strings.Contains(got, want) {
+			t.Errorf("%s output = %q, want it to contain %q", name, got, want)
+		}
+	}
+
+	var buf bytes.Buffer
+	if err := (&output.YAMLFormatter{}).FormatValue(&buf, body["id"], false); err != nil {
+		t.Fatalf("FormatValue: %v", err)
+	}
+	if got, want := buf.String(), "1000000\n"; got != want {
+		t.Errorf("yaml value = %q, want %q", got, want)
+	}
+
+	buf.Reset()
+	if err := output.WriteLinesValue(&buf, []any{body["id"], body["price"]}); err != nil {
+		t.Fatalf("WriteLinesValue: %v", err)
+	}
+	if got, want := buf.String(), "1000000\n12345678.5\n"; got != want {
+		t.Errorf("lines output = %q, want %q", got, want)
+	}
+}

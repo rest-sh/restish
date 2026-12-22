@@ -7,10 +7,12 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/danielgtaylor/shorthand/v2"
+	"github.com/rest-sh/restish/v2/internal/scalar"
 )
 
 type fileStatus uint8
@@ -101,9 +103,22 @@ func (a *app) pullIndex(m *Meta) error {
 			f = &File{Path: relPath, URL: resolved}
 			m.Files[relPath] = f
 		}
+		if f.VersionLocal == oldVersionText(entry.Version) {
+			f.VersionLocal = entry.Version
+		}
 		f.VersionRemote = entry.Version
 	}
 	return nil
+}
+
+// oldVersionText returns the text earlier releases saved for a numeric version,
+// such as 1.76648e+12 for 1766480000000. Other versions are returned as they are.
+func oldVersionText(version string) string {
+	number, err := strconv.ParseFloat(version, 64)
+	if err != nil || scalar.String(number) != version {
+		return version
+	}
+	return fmt.Sprint(number)
 }
 
 func resolveBulkEntryURL(baseURL *url.URL, raw string) (string, error) {

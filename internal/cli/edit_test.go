@@ -159,6 +159,32 @@ func TestEditCommandIgnoresEditorFormattingOnlyChanges(t *testing.T) {
 	}
 }
 
+func TestEditCommandYAMLPatchLeavesOutUnchangedNumbers(t *testing.T) {
+	installFakeEditor(t, "id: 1000000\nname: after\nnested:\n  size: 5\n  top: 7\nprice: 12345678.5\nsizes:\n  - 1\n  - 2\n")
+
+	var patchBody []byte
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodGet {
+			w.Header().Set("Accept-Patch", "application/merge-patch+json")
+			fmt.Fprint(w, `{"id":1000000,"name":"before","nested":{"size":5,"top":6},"price":12345678.5,"sizes":[1,2]}`)
+			return
+		}
+		patchBody, _ = io.ReadAll(r.Body)
+		fmt.Fprint(w, `{}`)
+	}))
+	t.Cleanup(srv.Close)
+
+	c, _, _ := newTestCLI(t)
+	c.Hooks().ConfigPath = t.TempDir() + "/restish.json"
+	if err := c.Run([]string{"restish", "edit", "--edit-format", "yaml", "-y", srv.URL}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got, want := strings.TrimSpace(string(patchBody)), `{"name":"after","nested":{"top":7}}`; got != want {
+		t.Errorf("patch = %s, want %s", got, want)
+	}
+}
+
 func TestEditCommandYAMLEditKeepsOriginalJSONWireType(t *testing.T) {
 	captured := installFakeEditor(t, "name: after\n")
 

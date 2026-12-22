@@ -21,6 +21,7 @@ import (
 	internalconfig "github.com/rest-sh/restish/v2/internal/config"
 	"github.com/rest-sh/restish/v2/internal/output"
 	"github.com/rest-sh/restish/v2/internal/request"
+	"github.com/rest-sh/restish/v2/internal/scalar"
 	"github.com/rest-sh/restish/v2/internal/spec"
 	"github.com/spf13/cobra"
 )
@@ -1014,7 +1015,7 @@ func (c *CLI) readXCLIPrompt(ctx context.Context, profileName, name string, prom
 		}
 		value = strings.TrimSpace(value)
 		if value == "" && prompt.Default != nil {
-			value = fmt.Sprint(prompt.Default)
+			value = scalar.String(prompt.Default)
 		}
 		validated, validateErr := validateXCLIPromptValue(name, value, prompt)
 		if validateErr != nil {
@@ -1027,7 +1028,7 @@ func (c *CLI) readXCLIPrompt(ctx context.Context, profileName, name string, prom
 
 func validateXCLIPromptValue(name, value string, prompt spec.XCLIPromptVar) (string, error) {
 	if value == "" && prompt.Default != nil {
-		value = fmt.Sprint(prompt.Default)
+		value = scalar.String(prompt.Default)
 	}
 	if value == "" {
 		return "", fmt.Errorf("%s is required; please enter a non-empty value", name)
@@ -1052,14 +1053,14 @@ func xcliPromptLabel(profileName, name string, prompt spec.XCLIPromptVar) string
 		label += " (example: " + prompt.Example + ")"
 	}
 	if prompt.Default != nil {
-		label += " [" + fmt.Sprint(prompt.Default) + "]"
+		label += " [" + scalar.String(prompt.Default) + "]"
 	}
 	return label + ": "
 }
 
 func xcliPromptValueAllowed(value string, enum []any) bool {
 	for _, candidate := range enum {
-		if value == fmt.Sprint(candidate) {
+		if value == scalar.String(candidate) {
 			return true
 		}
 	}
@@ -1069,7 +1070,7 @@ func xcliPromptValueAllowed(value string, enum []any) bool {
 func xcliPromptEnumList(enum []any) string {
 	values := make([]string, 0, len(enum))
 	for _, candidate := range enum {
-		values = append(values, fmt.Sprint(candidate))
+		values = append(values, scalar.String(candidate))
 	}
 	return strings.Join(values, ", ")
 }

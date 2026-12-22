@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/rest-sh/restish/v2/internal/scalar"
 )
 
 const tableMaxColWidth = 40
@@ -185,7 +187,7 @@ func cellString(v any) string {
 	if v == nil {
 		return ""
 	}
-	return fmt.Sprintf("%v", v)
+	return scalar.String(v)
 }
 
 func compareTableCells(a, b any) int {
