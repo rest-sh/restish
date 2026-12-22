@@ -1882,7 +1882,7 @@ func generatedObjectFields(values []string) ([]openapiparam.Field, error) {
 		}
 	case map[any]any:
 		for key, value := range v {
-			fields[scalar.String(key)] = scalar.String(value)
+			fields[fmt.Sprint(key)] = scalar.String(value)
 		}
 	default:
 		return nil, fmt.Errorf("structured parameter must be an object, got %T", parsed)

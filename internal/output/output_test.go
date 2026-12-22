@@ -643,6 +643,14 @@ func TestTextFormattersWriteNumbersAsJSONDoes(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
+	if err := (&output.YAMLFormatter{}).FormatValue(&buf, body["id"], false); err != nil {
+		t.Fatalf("FormatValue: %v", err)
+	}
+	if got, want := buf.String(), "1000000\n"; got != want {
+		t.Errorf("yaml value = %q, want %q", got, want)
+	}
+
+	buf.Reset()
 	if err := output.WriteLinesValue(&buf, []any{body["id"], body["price"]}); err != nil {
 		t.Fatalf("WriteLinesValue: %v", err)
 	}

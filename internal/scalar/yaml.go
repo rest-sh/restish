@@ -11,8 +11,8 @@ import (
 
 // YAMLNumbers returns a copy of v in which big numbers and floats are plain
 // (unquoted) YAML scalars, ready for yaml.Marshal.
-// The YAML encoder would write the float 1000000 as 1e+06, which YAML 1.1
-// parsers such as PyYAML read as a string.
+// The YAML encoder would write the float 1000000 as 1e+06, which is not what
+// the server sent and which YAML 1.1 parsers such as PyYAML read as a string.
 func YAMLNumbers(v any) any {
 	switch value := v.(type) {
 	case float32, float64:
@@ -28,6 +28,12 @@ func YAMLNumbers(v any) any {
 		return out
 	case map[string]any:
 		out := make(map[string]any, len(value))
+		for key, item := range value {
+			out[key] = YAMLNumbers(item)
+		}
+		return out
+	case map[any]any:
+		out := make(map[any]any, len(value))
 		for key, item := range value {
 			out[key] = YAMLNumbers(item)
 		}

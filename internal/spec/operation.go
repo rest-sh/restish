@@ -998,29 +998,15 @@ func validateScalarType(typ, value string) error {
 }
 
 func scalarString(value any) string {
-	switch v := value.(type) {
-	case string:
-		return v
-	case bool:
-		if v {
-			return "true"
-		}
-		return "false"
-	case int:
-		return fmt.Sprint(v)
-	case int64:
-		return fmt.Sprint(v)
-	case float64:
-		return scalar.String(v)
-	case []any:
-		parts := make([]string, 0, len(v))
-		for _, item := range v {
-			parts = append(parts, scalarString(item))
-		}
-		return strings.Join(parts, ",")
-	default:
-		return fmt.Sprint(v)
+	items, ok := value.([]any)
+	if !ok {
+		return scalar.String(value)
 	}
+	parts := make([]string, 0, len(items))
+	for _, item := range items {
+		parts = append(parts, scalarString(item))
+	}
+	return strings.Join(parts, ",")
 }
 
 func scalarStrings(value any) []string {

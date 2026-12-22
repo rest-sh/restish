@@ -336,8 +336,19 @@ func supportsMergePatch(headers map[string][]string) bool {
 	return false
 }
 
+// sameJSON reports whether a and b are the same JSON value. A number decoded
+// from the edited YAML can have another Go type than the one in the response.
+func sameJSON(a, b any) bool {
+	if reflect.DeepEqual(a, b) {
+		return true
+	}
+	aData, aErr := json.Marshal(a)
+	bData, bErr := json.Marshal(b)
+	return aErr == nil && bErr == nil && bytes.Equal(aData, bData)
+}
+
 func buildMergePatch(original, modified any) any {
-	if reflect.DeepEqual(original, modified) {
+	if sameJSON(original, modified) {
 		return map[string]any{}
 	}
 
@@ -356,7 +367,7 @@ func buildMergePatch(original, modified any) any {
 			patch[key] = modValue
 			continue
 		}
-		if reflect.DeepEqual(origValue, modValue) {
+		if sameJSON(origValue, modValue) {
 			continue
 		}
 		if origChild, ok1 := origValue.(map[string]any); ok1 {

@@ -33,6 +33,12 @@ func plainFloats(v any) any {
 			out[key] = plainFloats(item)
 		}
 		return out
+	case map[any]any:
+		out := make(map[any]any, len(value))
+		for key, item := range value {
+			out[plainFloats(key)] = plainFloats(item)
+		}
+		return out
 	}
 	return v
 }

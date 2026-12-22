@@ -83,7 +83,8 @@ JSON integers keep their exact value. Integers within ±2^53 decode as
 `float64`; larger ones decode as `int64`/`uint64`, and anything beyond that
 stays a `json.Number` (jq results may produce `*big.Int`). Formatters must
 render these as numbers: JSON, TOON, tables, and gron print the digits, YAML
-emits a plain numeric scalar, and CBOR encodes a bignum (tags 2/3).
+emits a plain numeric scalar, and CBOR encodes a bignum (tags 2/3). Text
+formatters write a `float64` as JSON does, so `1000000` does not become `1e+06`.
 
 ### Printable Text
 

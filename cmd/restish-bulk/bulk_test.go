@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -978,5 +979,45 @@ func TestNumbersFromListResponsesStayPlainInURLsAndVersions(t *testing.T) {
 	}
 	if got, want := getFirstKey(item, "version"), "1766480000000"; got != want {
 		t.Errorf("getFirstKey = %q, want %q", got, want)
+	}
+}
+
+func TestOldVersionText(t *testing.T) {
+	for version, want := range map[string]string{
+		"1766480000000": "1.76648e+12",
+		"12345678.5":    "1.23456785e+07",
+		"5":             "5",
+		"1.10":          "1.10",
+		"v1":            "v1",
+		"":              "",
+	} {
+		if got := oldVersionText(version); got != want {
+			t.Errorf("oldVersionText(%q) = %q, want %q", version, got, want)
+		}
+	}
+}
+
+func TestPullIndexAcceptsVersionTextOfEarlierReleases(t *testing.T) {
+	client := &pluginClient{
+		CommandClient: pluginwire.NewCommandClient(bytes.NewReader(nil), io.Discard),
+		requestFunc: func(string, string, map[string]string, any) (*httpResponse, error) {
+			return &httpResponse{Status: 200, Body: []any{
+				map[string]any{"url": "/items/one", "version": float64(1766480000000)},
+				map[string]any{"url": "/items/two", "version": float64(1766480000001)},
+			}}, nil
+		},
+	}
+	meta := &Meta{URL: "https://api.example.com/items", Files: map[string]*File{
+		"one.json": {Path: "one.json", VersionLocal: "1.76648e+12"},
+		"two.json": {Path: "two.json", VersionLocal: "1.76648e+12"},
+	}}
+	if err := (&app{client: client}).pullIndex(meta); err != nil {
+		t.Fatal(err)
+	}
+	if versionConflictWithoutValidator(meta.Files["one.json"]) {
+		t.Errorf("unchanged version reported as changed: %+v", meta.Files["one.json"])
+	}
+	if !versionConflictWithoutValidator(meta.Files["two.json"]) {
+		t.Errorf("changed version not reported: %+v", meta.Files["two.json"])
 	}
 }

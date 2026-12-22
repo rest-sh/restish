@@ -124,6 +124,16 @@ func TestCBORRoundTrip(t *testing.T) {
 	}
 }
 
+func TestMakeJSONSafeKeepsNumberKeysPlain(t *testing.T) {
+	out, err := reg.Decode("application/yaml", []byte("12345678.5: a"))
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if m, ok := out.(map[string]any); !ok || m["12345678.5"] != "a" {
+		t.Errorf("got %#v, want the key 12345678.5", out)
+	}
+}
+
 func TestMakeJSONSafeIntegerKeys(t *testing.T) {
 	// Encode a CBOR map with integer keys, then decode and verify the keys
 	// are converted to their string representation.

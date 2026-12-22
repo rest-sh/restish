@@ -2774,7 +2774,9 @@ func TestGeneratedCommandHelpShowsCompositeSchemaMetadata(t *testing.T) {
           },
           "score": {"type": "number", "minimum": 5, "maximum": 10, "multipleOf": 0.5},
           "age": {"type": "integer", "exclusiveMinimum": 0, "exclusiveMaximum": 120},
-          "population": {"type": "integer", "maximum": 12000000}
+          "population": {"type": "integer", "maximum": 12000000},
+          "budget": {"type": "number", "default": 22345678.5, "enum": [22345678.5, 32345678.5], "minimum": 21000000, "multipleOf": 4000000},
+          "rate": {"type": "number", "const": 42345678.5, "exclusiveMinimum": 41000000, "exclusiveMaximum": 43000000}
         }
       },
       "Extra": {
@@ -2856,6 +2858,13 @@ func TestGeneratedCommandHelpShowsCompositeSchemaMetadata(t *testing.T) {
 		"exclusiveMin:0",
 		"exclusiveMax:120",
 		"max:12000000",
+		"default:22345678.5",
+		"enum:22345678.5,32345678.5",
+		"min:21000000",
+		"multiple:4000000",
+		"const:42345678.5",
+		"exclusiveMin:41000000",
+		"exclusiveMax:43000000",
 		`"name": "Alpha"`,
 		"<any>: (integer)",
 	} {
