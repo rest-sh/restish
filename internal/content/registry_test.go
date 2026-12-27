@@ -154,6 +154,24 @@ func TestMakeJSONSafeIntegerKeys(t *testing.T) {
 	}
 }
 
+func TestDecodeNaNMapKey(t *testing.T) {
+	payloads := map[string][]byte{
+		"application/cbor":    {0xa1, 0xf9, 0x7e, 0x00, 0x61, 0x78},
+		"application/msgpack": {0x81, 0xca, 0x7f, 0xc0, 0x00, 0x00, 0xa1, 0x78},
+	}
+	for mime, payload := range payloads {
+		t.Run(mime, func(t *testing.T) {
+			out, err := reg.Decode(mime, payload)
+			if err != nil {
+				t.Fatalf("decode: %v", err)
+			}
+			if m, ok := out.(map[string]any); !ok || len(m) != 1 || m["NaN"] != "x" {
+				t.Errorf("got %#v, want the key NaN with value x", out)
+			}
+		})
+	}
+}
+
 func TestAcceptHeader(t *testing.T) {
 	h := reg.AcceptHeader()
 	// JSON is the least surprising default negotiation target. Binary
