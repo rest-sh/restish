@@ -253,14 +253,15 @@ func makeJSONSafe(v any) any {
 		return out
 	case reflect.Map:
 		out := make(map[string]any, val.Len())
-		for _, k := range val.MapKeys() {
+		for iter := val.MapRange(); iter.Next(); {
+			k := iter.Key()
 			var key string
 			if s, ok := k.Interface().(string); ok {
 				key = s
 			} else {
 				key = scalar.String(k.Interface())
 			}
-			out[key] = makeJSONSafe(val.MapIndex(k).Interface())
+			out[key] = makeJSONSafe(iter.Value().Interface())
 		}
 		return out
 	}
