@@ -84,6 +84,12 @@ manifest explicitly declares. Restish loads plugins only after they are
 installed into Restish's configured plugin directory; it does not scan every
 executable on `PATH`.
 
+Distribution packages can also install plugins into
+`/usr/lib/restish/plugins`. Restish scans that directory after the per-user
+directory, so a plugin you installed yourself wins when both declare the same
+name. Set `RSH_SYSTEM_PLUGIN_DIR` to use a different directory, or set it
+empty to skip the system directory. A missing directory is ignored.
+
 ## Remove A Plugin
 
 ```bash
