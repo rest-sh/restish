@@ -165,6 +165,10 @@ type Operation struct {
 	RequestMultipartContentTypes map[string]string
 	XCLI                         OperationXCLI
 	Help                         OperationHelp
+	// SharedSchemas has the component schemas that the JSON Schemas of all
+	// operations of the API refer to. BundleJSONSchema resolves them. The cache
+	// stores them once for all operations.
+	SharedSchemas SharedSchemas `cbor:"-"`
 }
 
 // OperationSet is the extracted operation list plus API-level metadata needed
@@ -295,6 +299,7 @@ func (s *APISpec) buildOperations(opts OperationOptions) ([]Operation, []string,
 			ops = append(ops, op)
 		}
 	}
+	setSharedSchemas(ops, collectSharedSchemas(ops, model.Model.Components))
 	return ops, warnings, nil
 }
 

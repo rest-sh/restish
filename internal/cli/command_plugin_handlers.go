@@ -377,7 +377,7 @@ func pluginOperationsFromSpec(ops []spec.Operation, operationBase string) []plug
 				Explode:          p.Explode,
 				AllowReserved:    p.AllowReserved,
 				ContentMediaType: p.ContentMediaType,
-				Schema:           cloneCommandPluginSchema(p.JSONSchema),
+				Schema:           cloneCommandPluginSchema(p.JSONSchema, op.SharedSchemas),
 				SchemaDialect:    p.JSONSchemaDialect,
 				Enum:             append([]string(nil), p.Enum...),
 			})
@@ -404,21 +404,21 @@ func pluginOperationsFromSpec(ops []spec.Operation, operationBase string) []plug
 
 func operationRequestSchema(op spec.Operation) (map[string]any, string) {
 	if op.Help.Request != nil {
-		return cloneCommandPluginSchema(op.Help.Request.JSONSchema), op.Help.Request.JSONSchemaDialect
+		return cloneCommandPluginSchema(op.Help.Request.JSONSchema, op.SharedSchemas), op.Help.Request.JSONSchemaDialect
 	}
 	for _, request := range op.Help.Requests {
 		if mediaTypesMatch(request.MediaType, op.RequestMediaType) {
-			return cloneCommandPluginSchema(request.JSONSchema), request.JSONSchemaDialect
+			return cloneCommandPluginSchema(request.JSONSchema, op.SharedSchemas), request.JSONSchemaDialect
 		}
 	}
 	return nil, ""
 }
 
-func cloneCommandPluginSchema(in map[string]any) map[string]any {
+func cloneCommandPluginSchema(in map[string]any, sharedSchemas spec.SharedSchemas) map[string]any {
 	if len(in) == 0 {
 		return nil
 	}
-	data, err := json.Marshal(in)
+	data, err := json.Marshal(spec.BundleJSONSchema(in, sharedSchemas))
 	if err != nil {
 		return nil
 	}

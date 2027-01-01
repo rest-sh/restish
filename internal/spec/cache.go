@@ -60,10 +60,11 @@ type opsBlob struct {
 	Info                APIInfo             `cbor:"info,omitempty"`
 	Operations          []Operation         `cbor:"operations"`
 	XCLIExtensions      XCLIExtensionReport `cbor:"x_cli_extensions,omitempty"`
+	SharedSchemas       SharedSchemas       `cbor:"shared_schemas,omitempty"`
 }
 
 const currentCacheSchema = 2
-const currentOperationCacheSchema = 13
+const currentOperationCacheSchema = 14
 
 // OperationCacheStatus describes the freshness of cached operation metadata.
 type OperationCacheStatus struct {
@@ -331,6 +332,7 @@ func LoadOperationSetFromCacheStatus(cacheDir, apiName, version string, specFile
 			if blob.Operations == nil {
 				set.Operations = []Operation{}
 			}
+			setSharedSchemas(set.Operations, blob.SharedSchemas)
 			return set, status, true
 		}
 	}
@@ -459,6 +461,9 @@ func (e *cacheEntry) upsertOperationSet(opts OperationOptions, set OperationSet)
 		Info:                set.Info,
 		Operations:          append([]Operation(nil), set.Operations...),
 		XCLIExtensions:      set.XCLIExtensions,
+	}
+	if len(set.Operations) > 0 {
+		blob.SharedSchemas = set.Operations[0].SharedSchemas
 	}
 	for i := range e.Operations {
 		if e.Operations[i].BaseURL == opts.BaseURL &&

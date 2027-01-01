@@ -230,6 +230,9 @@ func buildToolFromOperation(apiName string, multiAPI bool, op plugin.APIOperatio
 		"type":       "object",
 		"properties": properties,
 	}
+	if defs := hoistSchemaDefs(properties); len(defs) > 0 {
+		inputSchema["$defs"] = defs
+	}
 	if len(required) > 0 {
 		inputSchema["required"] = required
 	}
@@ -247,6 +250,21 @@ func buildToolFromOperation(apiName string, multiAPI bool, op plugin.APIOperatio
 	}
 }
 
+// hoistSchemaDefs takes the $defs out of each property and returns them
+// together. Refs such as "#/$defs/Item" start at the root of the tool schema.
+func hoistSchemaDefs(properties map[string]any) map[string]any {
+	all := map[string]any{}
+	for _, property := range properties {
+		schema, _ := property.(map[string]any)
+		defs, _ := schema["$defs"].(map[string]any)
+		for name, def := range defs {
+			all[name] = def
+		}
+		delete(schema, "$defs")
+	}
+	return all
+}
+
 func operationBodySchema(schema map[string]any) map[string]any {
 	if len(schema) == 0 {
 		return map[string]any{"type": "object"}
@@ -259,13 +277,6 @@ func schemaFromOperationParam(p plugin.APIParam) map[string]any {
 		prop := schemaMap(p.Schema)
 		if p.Description != "" {
 			prop["description"] = p.Description
-		}
-		if len(p.Enum) > 0 {
-			enum := make([]any, len(p.Enum))
-			for i, value := range p.Enum {
-				enum[i] = value
-			}
-			prop["enum"] = enum
 		}
 		return prop
 	}
@@ -283,11 +294,24 @@ func schemaFromOperationParam(p plugin.APIParam) map[string]any {
 	if len(p.Enum) > 0 {
 		enum := make([]any, len(p.Enum))
 		for i, value := range p.Enum {
-			enum[i] = value
+			enum[i] = enumValue(typ, value)
 		}
 		prop["enum"] = enum
 	}
 	return prop
+}
+
+// enumValue turns the text form of an enum value into a value of type typ, so
+// that it matches the JSON arguments of a tool call.
+func enumValue(typ, text string) any {
+	if typ == "string" {
+		return text
+	}
+	var value any
+	if err := json.Unmarshal([]byte(text), &value); err != nil {
+		return text
+	}
+	return value
 }
 
 func buildTool(apiName string, multiAPI bool, path, method string, pathParams []*v3high.Parameter, op *v3high.Operation) (*Tool, error) {
