@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -330,6 +331,74 @@ func TestToolsFromHostOperationsPreserveRequestBodySchema(t *testing.T) {
 	}
 	if got, want := tools[0].BodySchemaDialect, "https://json-schema.org/draft/2020-12/schema"; got != want {
 		t.Fatalf("BodySchemaDialect = %q, want %q", got, want)
+	}
+}
+
+func TestToolsFromHostOperationsMoveSharedSchemasToRoot(t *testing.T) {
+	color := map[string]any{"type": "string"}
+	size := map[string]any{"type": "integer"}
+	s := &APISpec{
+		Name: "demo",
+		Operations: []plugin.APIOperation{{
+			ID:     "addItem",
+			Method: "POST",
+			Path:   "/items",
+			Parameters: []plugin.APIParam{{
+				Name: "colors",
+				In:   "query",
+				Schema: map[string]any{
+					"type":  "array",
+					"items": map[string]any{"$ref": "#/$defs/Color"},
+					"$defs": map[string]any{"Color": color},
+				},
+			}},
+			HasBody: true,
+			RequestSchema: map[string]any{
+				"properties": map[string]any{
+					"color": map[string]any{"$ref": "#/$defs/Color"},
+					"size":  map[string]any{"$ref": "#/$defs/Size"},
+				},
+				"$defs": map[string]any{"Color": color, "Size": size},
+			},
+		}},
+	}
+
+	tools, err := toolsFromSpec("demo", false, s, Options{AllowWriteTools: true})
+	if err != nil {
+		t.Fatalf("toolsFromSpec: %v", err)
+	}
+	schema := tools[0].InputSchema
+	if got, want := schema["$defs"], (map[string]any{"Color": color, "Size": size}); !reflect.DeepEqual(got, want) {
+		t.Errorf("$defs = %#v, want %#v", got, want)
+	}
+	for name, property := range schema["properties"].(map[string]any) {
+		if defs, ok := property.(map[string]any)["$defs"]; ok {
+			t.Errorf("property %s still has $defs %#v", name, defs)
+		}
+	}
+}
+
+func TestToolsFromHostOperationsKeepEnumTypes(t *testing.T) {
+	tests := []struct {
+		name  string
+		param plugin.APIParam
+		want  []any
+	}{
+		{"schema", plugin.APIParam{
+			Type:   "integer",
+			Enum:   []string{"1", "2"},
+			Schema: map[string]any{"type": "integer", "enum": []any{1, 2}},
+		}, []any{1.0, 2.0}},
+		{"integer", plugin.APIParam{Type: "integer", Enum: []string{"1", "2"}}, []any{1.0, 2.0}},
+		{"boolean", plugin.APIParam{Type: "boolean", Enum: []string{"true"}}, []any{true}},
+		{"string", plugin.APIParam{Type: "string", Enum: []string{"1", "a"}}, []any{"1", "a"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := schemaFromOperationParam(tt.param)["enum"]; !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("enum = %#v, want %#v", got, tt.want)
+			}
+		})
 	}
 }
 

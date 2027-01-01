@@ -505,7 +505,7 @@ func (c *CLI) buildOperationCommand(apiName, examplePrefix string, op spec.Opera
 			}
 			acceptOverride := c.generatedOperationAcceptHeader(op.ResponseMediaTypes, op.ResponseMediaType)
 			rawBinaryBody := op.Help.Request != nil && op.Help.Request.RawBinary
-			return c.runGeneratedOp(cmd, apiName, op.Path, op.OperationServer, op.Method, op.RequestMediaType, acceptOverride, op.RequestMultipartContentTypes, op.Help, op.BodyRequired, rawBinaryBody, op.NoAuth, op.OptionalAuth, op.CredentialAlternatives, required, optional, args)
+			return c.runGeneratedOp(cmd, apiName, op.Path, op.OperationServer, op.Method, op.RequestMediaType, acceptOverride, op.RequestMultipartContentTypes, op.Help, op.SharedSchemas, op.BodyRequired, rawBinaryBody, op.NoAuth, op.OptionalAuth, op.CredentialAlternatives, required, optional, args)
 		},
 	}
 	if candidates := authOverrideCandidates(op.OptionalAuth, op.CredentialAlternatives); len(candidates) > 0 {
@@ -1419,6 +1419,7 @@ func (c *CLI) runGeneratedOp(
 	apiName, opPath, operationServer, method, requestMediaType, responseMediaType string,
 	requestMultipartContentTypes map[string]string,
 	help spec.OperationHelp,
+	sharedSchemas spec.SharedSchemas,
 	bodyRequired bool,
 	rawBinaryBody bool,
 	noAuth bool,
@@ -1534,7 +1535,7 @@ func (c *CLI) runGeneratedOp(
 			return err
 		}
 		if validationRequest != nil {
-			validationSchema = validationRequest.JSONSchema
+			validationSchema = spec.BundleJSONSchema(validationRequest.JSONSchema, sharedSchemas)
 			validationMediaType = validationRequest.MediaType
 			validationSchemaDialect = validationRequest.JSONSchemaDialect
 		}

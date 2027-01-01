@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -422,6 +423,27 @@ func TestPluginOperationsFromSpecUsesOperationBaseFallbackName(t *testing.T) {
 	}
 	if got, want := ops[0].ID, "get-pets-petid"; got != want {
 		t.Fatalf("operation ID = %q, want %q", got, want)
+	}
+}
+
+func TestPluginOperationsFromSpecBundlesSharedSchemas(t *testing.T) {
+	ref := map[string]any{"$ref": "#/components/schemas/Color"}
+	color := map[string]any{"type": "string"}
+	ops := pluginOperationsFromSpec([]spec.Operation{{
+		ID:         "addNode",
+		Parameters: []spec.Param{{Name: "colors", JSONSchema: map[string]any{"items": ref}}},
+		Help: spec.OperationHelp{Request: &spec.OperationBodyHelp{
+			JSONSchema: map[string]any{"properties": map[string]any{"color": ref}},
+		}},
+		SharedSchemas: spec.SharedSchemas{"Color": color},
+	}}, "")
+	wantRef := map[string]any{"$ref": "#/$defs/Color"}
+	wantDefs := map[string]any{"Color": color}
+	if got, want := ops[0].Parameters[0].Schema, (map[string]any{"items": wantRef, "$defs": wantDefs}); !reflect.DeepEqual(got, want) {
+		t.Errorf("parameter schema = %#v, want %#v", got, want)
+	}
+	if got, want := ops[0].RequestSchema, (map[string]any{"properties": map[string]any{"color": wantRef}, "$defs": wantDefs}); !reflect.DeepEqual(got, want) {
+		t.Errorf("request schema = %#v, want %#v", got, want)
 	}
 }
 

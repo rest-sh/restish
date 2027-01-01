@@ -166,6 +166,11 @@ schema instead of collapsing to a string. This lets MCP clients send native JSON
 values while Restish still serializes the outgoing HTTP parameter according to
 the OpenAPI parameter-content rules.
 
+Schemas in the host/plugin operation model do not depend on the OpenAPI document:
+the host copies the component schemas that they refer to into `$defs`. The plugin
+moves these to `$defs` of the tool schema, where refs such as `#/$defs/Item`
+start.
+
 ## Request Mapping
 
 When an MCP client calls a tool, the plugin:

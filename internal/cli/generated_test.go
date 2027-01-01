@@ -2346,6 +2346,54 @@ func TestGeneratedCommandOptionalJSONSchemaValidation(t *testing.T) {
 	}
 }
 
+func TestGeneratedCommandValidationWithSharedSchemas(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
+	env := setupGeneratedEnvForSpec(t, mux, func(baseURL string) string {
+		return fmt.Sprintf(`{
+  "openapi": "3.0.3",
+  "info": {"title": "Shared Schema API", "version": "1.0"},
+  "servers": [{"url": %q}],
+  "paths": {
+    "/nodes": {
+      "post": {
+        "operationId": "addNode",
+        "requestBody": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Node"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    }
+  },
+  "components": {"schemas": {
+    "Color": {"type": "string", "enum": ["red", "blue"]},
+    "Node": {"type": "object", "properties": {
+      "color": {"$ref": "#/components/schemas/Color"},
+      "next": {"$ref": "#/components/schemas/Node"}
+    }}
+  }}
+}`, baseURL)
+	})
+
+	// The first run reads the operations from the spec, the others from the cache.
+	for _, tc := range []struct{ body, wantPath string }{
+		{`{"color":"red","next":{"color":"blue"}}`, ""},
+		{`{"color":"red","next":{"color":"blue"}}`, ""},
+		{`{"color":"red","next":{"color":"pink"}}`, "$.next.color"},
+	} {
+		c := env.newCLI()
+		c.Stdin = strings.NewReader(tc.body)
+		err := c.Run([]string{"restish", "tapi", "add-node", "--rsh-validate"})
+		if tc.wantPath == "" {
+			if err != nil {
+				t.Errorf("valid body %s: %v", tc.body, err)
+			}
+			continue
+		}
+		if err == nil || !strings.Contains(err.Error(), "failed OpenAPI schema validation") || !strings.Contains(err.Error(), tc.wantPath) {
+			t.Errorf("body %s: error = %v, want a validation error at %s", tc.body, err, tc.wantPath)
+		}
+	}
+}
+
 func TestGeneratedCommandValidationRequiresJSONBody(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/multi-body", func(w http.ResponseWriter, r *http.Request) {
