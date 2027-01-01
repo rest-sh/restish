@@ -17,6 +17,14 @@ import (
 	pluginwire "github.com/rest-sh/restish/v2/plugin"
 )
 
+// TestMain turns off the system plugin directory so a checkout that happens to
+// have /usr/lib/restish/plugins does not leak into these tests. A test that
+// covers that directory sets RSH_SYSTEM_PLUGIN_DIR itself.
+func TestMain(m *testing.M) {
+	os.Setenv(systemPluginDirEnv, "")
+	os.Exit(m.Run())
+}
+
 // writeScript writes an executable shell script (or .bat on Windows) to dir
 // and returns its full path. On Unix the script is made executable via chmod.
 func writeScript(t *testing.T, dir, name, content string) string {
@@ -500,14 +508,89 @@ func TestDiscover_IgnoresPathPlugins(t *testing.T) {
 	})))
 
 	t.Setenv("PATH", pathDir)
+	t.Setenv(systemPluginDirEnv, "")
 	plugins := Discover(pluginDir, nil, "", nil)
 	if len(plugins) != 0 {
 		t.Fatalf("expected PATH plugin to be ignored, got %d plugins", len(plugins))
 	}
 }
 
+func manifestScript(m Manifest) string {
+	return fmt.Sprintf("#!/bin/sh\necho '%s'", jsonManifest(m))
+}
+
+func testManifest(name, version string) Manifest {
+	return Manifest{Name: name, Version: version, RestishAPIVersion: CurrentPluginAPIVersion, Hooks: []string{"auth"}}
+}
+
+func TestDiscover_SystemPluginDir(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script tests not supported on Windows")
+	}
+	userDir := t.TempDir()
+	systemDir := t.TempDir()
+	t.Setenv(systemPluginDirEnv, systemDir)
+
+	writeScript(t, userDir, "restish-shared", manifestScript(testManifest("shared", "user")))
+	writeScript(t, systemDir, "restish-shared", manifestScript(testManifest("shared", "system")))
+	writeScript(t, systemDir, "restish-only-system", manifestScript(testManifest("only-system", "system")))
+
+	var reported []string
+	plugins := Discover(userDir, func(path string, err error) {
+		reported = append(reported, err.Error())
+	}, "", nil)
+
+	got := map[string]string{}
+	for _, p := range plugins {
+		got[p.Manifest.Name] = p.Manifest.Version
+	}
+	if got["shared"] != "user" {
+		t.Fatalf("shared plugin version = %q, want the user plugin", got["shared"])
+	}
+	if got["only-system"] != "system" {
+		t.Fatalf("system-only plugin = %q, want system", got["only-system"])
+	}
+	if len(plugins) != 2 {
+		t.Fatalf("discovered %d plugins, want 2: %+v", len(plugins), plugins)
+	}
+	if len(reported) != 0 {
+		t.Fatalf("name collision reported as an error: %v", reported)
+	}
+}
+
+func TestDiscover_MissingSystemPluginDir(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script tests not supported on Windows")
+	}
+	userDir := t.TempDir()
+	t.Setenv(systemPluginDirEnv, filepath.Join(t.TempDir(), "does-not-exist"))
+	writeScript(t, userDir, "restish-local", manifestScript(testManifest("local", "user")))
+
+	plugins := Discover(userDir, func(path string, err error) {
+		t.Errorf("unexpected discovery error for %s: %v", path, err)
+	}, "", nil)
+	if len(plugins) != 1 || plugins[0].Manifest.Name != "local" {
+		t.Fatalf("plugins = %+v, want the user plugin only", plugins)
+	}
+}
+
+func TestDiscover_EmptySystemPluginDirDisablesScan(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script tests not supported on Windows")
+	}
+	systemDir := t.TempDir()
+	writeScript(t, systemDir, "restish-packaged", manifestScript(testManifest("packaged", "system")))
+	t.Setenv(systemPluginDirEnv, "")
+
+	plugins := Discover("", nil, "", nil)
+	if len(plugins) != 0 {
+		t.Fatalf("empty %s discovered %d plugins, want 0", systemPluginDirEnv, len(plugins))
+	}
+}
+
 func TestDiscover_EmptyPluginDir_NoPlugins(t *testing.T) {
 	t.Setenv("PATH", "")
+	t.Setenv(systemPluginDirEnv, "")
 	plugins := Discover("", nil, "", nil)
 	if len(plugins) != 0 {
 		t.Errorf("expected 0 plugins without a plugin dir, got %d", len(plugins))

@@ -63,17 +63,42 @@ type Plugin struct {
 	Manifest Manifest
 }
 
-// Discover finds all executable restish-* plugins in pluginDir.
-// Errors loading individual plugin manifests are reported via errFn but do not
-// abort discovery. Pass nil for errFn to silently skip broken plugins.
-// manifestCacheFile, when non-empty, enables a CBOR on-disk manifest cache
-// keyed by plugin path + mtime. This avoids subprocess spawns on every
-// invocation when the plugin binary has not changed. When duplicate plugin
-// identities are found, the first plugin in directory order is loaded and later
-// duplicates are reported through errFn.
+// systemPluginDirEnv overrides the default system plugin directory. A distro
+// package sets it when its plugins live somewhere other than
+// DefaultSystemPluginDir. An empty value disables system discovery.
+const systemPluginDirEnv = "RSH_SYSTEM_PLUGIN_DIR"
+
+// DefaultSystemPluginDir is where a system package manager installs plugins
+// that every user should see. It is root-owned and written only by that
+// package manager, which is the trust decision for loading them.
+const DefaultSystemPluginDir = "/usr/lib/restish/plugins"
+
+// SystemPluginDir returns the system plugin directory to scan after the
+// per-user directory. RSH_SYSTEM_PLUGIN_DIR replaces the default, including
+// with an empty value that turns the scan off.
+func SystemPluginDir() string {
+	if dir, ok := os.LookupEnv(systemPluginDirEnv); ok {
+		return dir
+	}
+	if runtime.GOOS == "windows" {
+		return ""
+	}
+	return DefaultSystemPluginDir
+}
+
+// Discover finds all executable restish-* plugins in pluginDir and then in the
+// system plugin directory. Errors loading individual plugin manifests are
+// reported via errFn but do not abort discovery. Pass nil for errFn to silently
+// skip broken plugins. manifestCacheFile, when non-empty, enables a CBOR
+// on-disk manifest cache keyed by plugin path + mtime. This avoids subprocess
+// spawns on every invocation when the plugin binary has not changed. A plugin
+// whose manifest name was already claimed by an earlier directory is skipped:
+// the user directory is scanned first, so a user plugin wins over a packaged
+// one of the same name. A missing directory is ignored.
 func Discover(pluginDir string, errFn func(path string, err error), manifestCacheFile string, stderr io.Writer) []Plugin {
 	seenPaths := map[string]bool{}
 	seenNames := map[string]string{}
+	seenDirs := map[string]string{}
 	var plugins []Plugin
 
 	cache := loadManifestCache(manifestCacheFile)
@@ -99,7 +124,7 @@ func Discover(pluginDir string, errFn func(path string, err error), manifestCach
 		return loadManifest(path, stderr)
 	}
 
-	add := func(path string) {
+	add := func(dir, path string) {
 		if seenPaths[path] {
 			return
 		}
@@ -112,28 +137,18 @@ func Discover(pluginDir string, errFn func(path string, err error), manifestCach
 			return
 		}
 		if firstPath, ok := seenNames[m.Name]; ok {
-			if errFn != nil {
+			if seenDirs[m.Name] == dir && errFn != nil {
 				errFn(path, fmt.Errorf("plugin %s: duplicate manifest name %q already declared by %s", filepath.Base(path), m.Name, filepath.Base(firstPath)))
 			}
 			return
 		}
 		seenNames[m.Name] = path
+		seenDirs[m.Name] = dir
 		plugins = append(plugins, Plugin{Path: path, Manifest: *m})
 	}
 
-	if pluginDir != "" {
-		entries, err := os.ReadDir(pluginDir)
-		if err == nil {
-			for _, e := range entries {
-				if e.IsDir() {
-					continue
-				}
-				full := filepath.Join(pluginDir, e.Name())
-				if isPluginExecutableName(e.Name()) && isExecutable(full) {
-					add(full)
-				}
-			}
-		}
+	for _, dir := range pluginSearchDirs(pluginDir) {
+		scanPluginDir(dir, func(path string) { add(dir, path) })
 	}
 
 	if cacheUpdated && manifestCacheFile != "" {
@@ -353,6 +368,49 @@ func atomicWriteManifestCache(cachePath string, data []byte) error {
 		Rename:      renameManifestCacheFile,
 		SyncDir:     true,
 	})
+}
+
+// pluginSearchDirs lists the directories Discover scans, user directory first.
+// The system directory is omitted when it is the same path or unset.
+func pluginSearchDirs(pluginDir string) []string {
+	dirs := []string{}
+	if pluginDir != "" {
+		dirs = append(dirs, pluginDir)
+	}
+	system := SystemPluginDir()
+	if system == "" || sameDir(system, pluginDir) {
+		return dirs
+	}
+	return append(dirs, system)
+}
+
+func sameDir(a, b string) bool {
+	clean := func(dir string) string {
+		dir = filepath.Clean(dir)
+		if runtime.GOOS == "windows" {
+			dir = strings.ToLower(dir)
+		}
+		return dir
+	}
+	return clean(a) == clean(b)
+}
+
+// scanPluginDir adds the executable restish-* files in dir. A directory that
+// does not exist, which is the usual case for the system directory, is skipped.
+func scanPluginDir(dir string, add func(path string)) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		full := filepath.Join(dir, e.Name())
+		if isPluginExecutableName(e.Name()) && isExecutable(full) {
+			add(full)
+		}
+	}
 }
 
 // DefaultPluginDir returns the default directory for installed plugins.

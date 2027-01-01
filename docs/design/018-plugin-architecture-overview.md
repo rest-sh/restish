@@ -32,11 +32,17 @@ the extension use cases have very different lifecycle and trust requirements:
 Plugins are discovered from:
 
 1. executables named `restish-*` in the configured plugin directory
+2. the same executables in the system plugin directory, scanned afterwards
 
-Plugin discovery intentionally does not scan `PATH`; installing a plugin into
-the configured directory is the explicit trust decision. If multiple plugins
-claim the same manifest name or command name, Restish must not silently pick one
-without surfacing the collision.
+The system directory defaults to `/usr/lib/restish/plugins` and is where a
+distro package installs plugins for every user. `RSH_SYSTEM_PLUGIN_DIR`
+replaces that path; setting it empty disables the system scan. There is no
+default system directory on Windows. A directory that does not exist is
+skipped. The user directory is the explicit trust decision and wins: a
+packaged plugin whose manifest name is already claimed there is not loaded.
+Plugin discovery intentionally does not scan `PATH`. If multiple plugins in
+the same directory claim the same manifest name or command name, Restish must
+not silently pick one without surfacing the collision.
 
 Plugin installation treats the user's source argument as the trust decision.
 Before copying a binary or archive into the configured plugin directory,

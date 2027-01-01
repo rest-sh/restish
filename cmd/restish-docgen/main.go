@@ -842,6 +842,7 @@ var envDocs = []envDoc{
 	{Name: "NO_COLOR", Group: "Editor And Terminal", Description: "Disable color where respected.", Source: "output"},
 	{Name: "NOCOLOR", Group: "Editor And Terminal", Description: "Disable color; supported as an older spelling alongside `NO_COLOR`.", Source: "output"},
 	{Name: "COLOR", Group: "Editor And Terminal", Description: "Force color where respected.", Source: "output"},
+	{Name: "RSH_SYSTEM_PLUGIN_DIR", Group: "Plugin Runtime", Description: "System plugin directory scanned after the per-user directory. Defaults to `/usr/lib/restish/plugins` (unset on Windows). Empty disables the scan.", Source: "plugin discovery"},
 	{Name: "RSH_COMMAND_PLUGIN_DISCOVERY_TIMEOUT", Group: "Plugin Runtime", Description: "Override command-plugin startup discovery timeout.", Source: "plugin runtime"},
 	{Name: "RSH_COMMAND_PLUGIN_SHUTDOWN_GRACE", Group: "Plugin Runtime", Description: "Override command-plugin shutdown grace period.", Source: "plugin runtime"},
 	{Name: "GITHUB_TOKEN", Group: "Plugin Installation", Description: "Bearer token used for GitHub release API requests during `restish plugin install owner/repo plugin`.", Source: "plugin install"},

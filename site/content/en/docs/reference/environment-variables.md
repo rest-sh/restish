@@ -61,6 +61,7 @@ Generated from production source environment-variable usage plus Go's standard p
 
 | Variable | Purpose | Source |
 | --- | --- | --- |
+| `RSH_SYSTEM_PLUGIN_DIR` | System plugin directory scanned after the per-user directory. Defaults to `/usr/lib/restish/plugins` (unset on Windows). Empty disables the scan. | plugin discovery |
 | `RSH_COMMAND_PLUGIN_DISCOVERY_TIMEOUT` | Override command-plugin startup discovery timeout. | plugin runtime |
 | `RSH_COMMAND_PLUGIN_SHUTDOWN_GRACE` | Override command-plugin shutdown grace period. | plugin runtime |
 
